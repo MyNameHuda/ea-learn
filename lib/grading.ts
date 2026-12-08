@@ -15,6 +15,9 @@ import {
 } from "@/lib/queries/data";
 import type { QuestionType } from "@/lib/queries";
 
+import { matchKeyword } from "@/lib/keyword-match";
+export { matchKeyword };
+
 export type GradeSummary = {
   totalScore: number;
   maxScore: number;
@@ -24,17 +27,6 @@ export type GradeSummary = {
   essayMax: number;
   essayPendingCount: number;
 };
-
-/**
- * Case-insensitive whole-word match for essay keywords.
- * Returns the weight if matched, 0 otherwise.
- */
-function matchKeyword(text: string, keyword: string): boolean {
-  if (!keyword.trim()) return false;
-  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`(^|\\s|[.,!?;:])${escaped}($|\\s|[.,!?;:])`, "i");
-  return regex.test(text);
-}
 
 function gradeEssayAnswer(
   response: string,
@@ -65,8 +57,8 @@ function gradeMultipleChoiceAnswer(
   maxPoints: number,
 ): number {
   // Strict equality: must match exactly
-  const sortedResp = [...responseIndices].sort();
-  const sortedCorrect = [...correctIndices].sort();
+  const sortedResp = [...responseIndices].sort((a, b) => a - b);
+  const sortedCorrect = [...correctIndices].sort((a, b) => a - b);
   const isCorrect =
     sortedResp.length === sortedCorrect.length &&
     sortedResp.every((v, i) => v === sortedCorrect[i]);
@@ -157,7 +149,7 @@ export async function reviewEssayAnswer(
   totalScore: number;
   maxScore: number;
 }> {
-  await setAnswerParentReview(answerId, finalScore, parentComment);
+  await setAnswerParentReview(answerId, finalScore, parentComment, attemptId);
 
   // Recompute attempt total from all answers
   const combined = await getAnswersWithQuestionsForAttempt(attemptId);
@@ -190,6 +182,10 @@ export type ChildAnswerSummary = {
   status: ChildAnswerStatus;
   /** "15/20" untuk essay yang sudah direview; null untuk PG. */
   scoreLabel: string | null;
+  /** Catatan/komentar orang tua untuk soal ini (jika sudah direview). */
+  parentComment: string | null;
+  /** Pembahasan soal opsional yang ditulis orang tua. */
+  explanation: string | null;
 };
 
 export type ChildSummaryTally = {
@@ -271,6 +267,8 @@ export function buildChildSummary(rows: ChildAnswerRow[]): ChildAnswerSummary[] 
         given,
         status,
         scoreLabel: null,
+        parentComment: null,
+        explanation: row.explanation?.trim() ? row.explanation.trim() : null,
       };
     }
 
@@ -292,6 +290,8 @@ export function buildChildSummary(rows: ChildAnswerRow[]): ChildAnswerSummary[] 
       given,
       status,
       scoreLabel: final === null ? null : `${final}/${row.points}`,
+      parentComment: row.parentComment?.trim() ? row.parentComment.trim() : null,
+      explanation: row.explanation?.trim() ? row.explanation.trim() : null,
     };
   });
 }

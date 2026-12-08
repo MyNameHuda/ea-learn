@@ -47,6 +47,9 @@ export async function POST(req: Request) {
     if (!question || question.quizId !== attempt.quizId) {
       return NextResponse.json({ error: "Question tidak valid" }, { status: 400 });
     }
+    if (question.type !== parsed.data.type) {
+      return NextResponse.json({ error: "Tipe jawaban tidak sesuai dengan soal" }, { status: 400 });
+    }
 
     const response =
       parsed.data.type === "multiple_choice"

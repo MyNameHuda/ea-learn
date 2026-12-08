@@ -6,32 +6,52 @@ import {
   getQuizByShareUuid,
 } from "@/lib/queries/data";
 import { buildChildSummary, tallyChildSummary } from "@/lib/grading";
+import { durationID } from "@/lib/utils";
 import {
   IconArrowRight,
-  IconTrophy,
-  IconZap,
-  IconPenTool,
   IconCheck,
-  IconX,
   IconClock,
+  IconMessageCircle,
+  IconSparkles,
+  IconTrophy,
+  IconX,
+  IconZap,
 } from "@/components/Icon";
 import { LogoMark } from "@/components/LogoMark";
 
-/**
- * Warna penanda status di atas latar gelap.
- *
- * Token --success / --danger / --warning terlalu gelap untuk teks di atas
- * aurora navy, jadi yang dipakai adalah versi terang dengan alpha rendah
- * untuk latarnya. Kontrasnya tetap terbaca di layar HP.
- */
-const STATUS_STYLE: Record<
+const LIGHT_STATUS_STYLE: Record<
   string,
-  { label: string; bg: string; fg: string; Icon: typeof IconCheck }
+  {
+    label: string;
+    bg: string;
+    fg: string;
+    Icon: typeof IconCheck;
+  }
 > = {
-  correct: { label: "Benar", bg: "rgba(126,226,168,0.18)", fg: "#8ee9b4", Icon: IconCheck },
-  wrong: { label: "Salah", bg: "rgba(255,157,157,0.18)", fg: "#ffb0b0", Icon: IconX },
-  partial: { label: "Sebagian benar", bg: "rgba(252,211,77,0.18)", fg: "#fcd777", Icon: IconZap },
-  pending: { label: "Menunggu review", bg: "rgba(255,255,255,0.14)", fg: "#e6edf7", Icon: IconClock },
+  correct: {
+    label: "Benar",
+    bg: "#E9F7F0",
+    fg: "#105838",
+    Icon: IconCheck,
+  },
+  wrong: {
+    label: "Salah",
+    bg: "#FDECEC",
+    fg: "#9B231B",
+    Icon: IconX,
+  },
+  partial: {
+    label: "Sebagian Benar",
+    bg: "#FEF6E2",
+    fg: "#7A4600",
+    Icon: IconZap,
+  },
+  pending: {
+    label: "Menunggu Review",
+    bg: "#EBF2FE",
+    fg: "#1B3663",
+    Icon: IconClock,
+  },
 };
 
 export default async function PlayDonePage({
@@ -52,366 +72,679 @@ export default async function PlayDonePage({
 
   const attempt = await getAttemptById(attemptId);
   if (!attempt) notFound();
-  // Attempt milik kuis lain tidak boleh ditampilkan di halaman kuis ini.
   if (attempt.quizId !== quiz.id) notFound();
 
-  const total = attempt.totalScore ?? 0;
-  const max = attempt.maxScore;
-  const pct = max > 0 ? Math.round((total / max) * 100) : 0;
-  const passed = pct >= 70;
-
-  // Ringkasan jawaban anak: soal, jawaban mereka sendiri, dan benar/salah.
-  // Kunci jawaban tidak pernah ikut di sini, query-nya tidak mengambilnya.
+  // Ringkasan jawaban anak: soal, jawaban anak sendiri, status, catatan orang tua,
+  // dan pembahasan opsional. Kunci jawaban (correct_answer / keywords) tidak pernah
+  // diambil oleh getAttemptSummaryForChild().
   const summary = buildChildSummary(
     await getAttemptSummaryForChild(attempt.id, quiz.id),
   );
   const tally = tallyChildSummary(summary);
+  const pgItems = summary.filter((a) => a.type === "multiple_choice");
+  const pgCorrect = pgItems.filter((a) => a.status === "correct").length;
+  const essayItems = summary.filter((a) => a.type === "essay");
+  const essayPending = essayItems.filter((a) => a.status === "pending").length;
+  const essayGraded = essayItems.length - essayPending;
+
+  const hasPendingEssay = essayPending > 0;
+  const isAllPendingEssay = hasPendingEssay && pgItems.length === 0;
+
+  const parentNotes = summary.filter((a) => Boolean(a.parentComment));
+
+  const total = attempt.totalScore ?? 0;
+  const max = attempt.maxScore;
+  const pct = max > 0 ? Math.round((total / max) * 100) : 0;
+  const passThreshold = quiz.passThreshold ?? 70;
+  const passed = pct >= passThreshold;
+  const durationLabel =
+    durationID(attempt.startedAt, attempt.submittedAt) ?? "< 1 mnt";
 
   return (
-    <>
-      <div
-        className="bg-aurora"
+    <div className="play-sky-page">
+      <main
+        className="animate-fade-in"
         style={{
-          background:
-            "linear-gradient(135deg, var(--brand-navy) 0%, var(--primary) 60%, var(--brand-blue) 100%)",
-        }}
-        aria-hidden="true"
-      />
-      <div
-        className="shell-mobile-full"
-        style={{
-          color: "#fff",
+          flex: 1,
+          width: "100%",
+          maxWidth: 640,
+          margin: "0 auto",
+          padding: "28px 16px 56px",
           display: "flex",
           flexDirection: "column",
-          minHeight: "100vh",
+          alignItems: "center",
         }}
       >
-        {/*
-          justifyContent: "flex-start", bukan "center".
-
-          Halaman ini tadinya satu blok yang dipusatkan, dan itu bagus karena
-          isinya pendek. Sekarang ada daftar jawaban yang bisa dozens baris,
-          dan flexbox yang dipusatkan plus konten yang lebih panjang dari
-          viewport membuat bagian ATAS halaman tidak bisa dijangkau dengan
-          scroll di beberapa browser. Isi panjang butuh flow dari atas.
-        */}
-        <main
-          className="animate-fade-in"
+        {/* Top brand lockup */}
+        <div
           style={{
-            flex: 1,
-            padding: "32px 16px 48px",
-            display: "flex",
-            flexDirection: "column",
+            display: "inline-flex",
             alignItems: "center",
-            position: "relative",
+            gap: 10,
+            marginBottom: 24,
+          }}
+        >
+          <span
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 12,
+              background: "#ffffff",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              boxShadow: "0 6px 16px rgba(0,0,0,0.2)",
+            }}
+          >
+            <LogoMark size={24} />
+          </span>
+          <span
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: 18,
+              fontWeight: 800,
+              color: "#ffffff",
+            }}
+          >
+            EaLearn
+          </span>
+        </div>
+
+        {/* Celebratory Hero */}
+        <div
+          style={{
+            width: 80,
+            height: 80,
+            borderRadius: 24,
+            background: "var(--sky-tile)",
+            border: "1.5px solid var(--sky-border)",
+            color: "var(--accent)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            marginBottom: 16,
+            boxShadow: "0 12px 28px rgba(0,0,0,0.22)",
+          }}
+        >
+          {isAllPendingEssay ? (
+            <IconClock size={38} />
+          ) : passed ? (
+            <IconTrophy size={38} />
+          ) : (
+            <IconZap size={38} />
+          )}
+        </div>
+
+        {/* Status Pill */}
+        <div
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "6px 14px",
+            borderRadius: 999,
+            background: isAllPendingEssay
+              ? "var(--sky-tile)"
+              : passed
+                ? "var(--accent)"
+                : "var(--sky-tile)",
+            border:
+              isAllPendingEssay || !passed
+                ? "1px solid var(--sky-border)"
+                : "none",
+            color:
+              !isAllPendingEssay && passed
+                ? "var(--accent-on-solid)"
+                : "var(--accent)",
+            fontSize: 11,
+            fontWeight: 800,
+            letterSpacing: "0.05em",
+            textTransform: "uppercase",
+            marginBottom: 12,
+          }}
+        >
+          {isAllPendingEssay
+            ? "MENUNGGU REVIEW ORANG TUA"
+            : hasPendingEssay
+              ? `SKOR SEMENTARA · ${pct}%`
+              : passed
+                ? `LULUS KKM · ${pct}%`
+                : `SKOR ${pct}% · TARGET KKM ${passThreshold}%`}
+        </div>
+
+        <h1
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 30,
+            fontWeight: 800,
+            lineHeight: 1.2,
+            color: "#ffffff",
+            textAlign: "center",
+            marginBottom: 6,
+            letterSpacing: "-0.02em",
+          }}
+        >
+          {isAllPendingEssay
+            ? `Kuis Selesai, ${attempt.childName}!`
+            : passed
+              ? `Hebat, ${attempt.childName}!`
+              : `Tetap Semangat, ${attempt.childName}!`}
+        </h1>
+
+        <p
+          style={{
+            fontSize: 14,
+            color: "rgba(255,255,255,0.84)",
+            textAlign: "center",
+            lineHeight: 1.55,
+            maxWidth: 440,
+            marginBottom: 22,
+          }}
+        >
+          {isAllPendingEssay
+            ? "Semua jawaban essay kamu sudah tersimpan dan menunggu dinilai orang tua."
+            : hasPendingEssay
+              ? "Pilihan ganda sudah dinilai otomatis. Nilai akhir akan terbarui setelah orang tua mereview jawaban essay."
+              : passed
+                ? `Kamu berhasil mencapai target KKM ${passThreshold}% pada kuis "${quiz.title}".`
+                : `Bagus sudah menyelesaikan "${quiz.title}"! Cek ringkasan di bawah dan coba lagi supaya makin jago.`}
+        </p>
+
+        {/* Big Score Banner */}
+        <div
+          style={{
+            width: "100%",
+            background: "var(--sky-surface)",
+            border: "1px solid var(--sky-border)",
+            borderRadius: 20,
+            padding: "20px 18px",
+            marginBottom: 18,
+            textAlign: "center",
           }}
         >
           <div
-            className="glow-veil"
             style={{
-              backgroundImage:
-                "radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.18) 0%, transparent 45%), radial-gradient(circle at 70% 80%, rgba(212, 165, 116, 0.18) 0%, transparent 50%)",
-            }}
-          />
-
-          {/* Was a plain "Powered by EaLearn" line of text at the bottom of the
-              screen, 11px and half-opacity, the brand was present but not
-              visible. The other three screens in this flow (/play/<uuid>,
-              /name, /do) all open with the lockup, so this one now matches. */}
-          <div className="brand-logo" style={{ color: "#fff", marginBottom: 24 }}>
-            <LogoMark onDark />
-            <span>EaLearn</span>
-          </div>
-
-          <div
-            className="animate-floaty"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 96,
-              height: 96,
-              borderRadius: 28,
-              background: "rgba(255,255,255,0.18)",
-              backdropFilter: "blur(8px)",
-              WebkitBackdropFilter: "blur(8px)",
-              border: "1px solid rgba(255,255,255,0.22)",
-              marginBottom: 20,
-              boxShadow: "0 8px 24px rgba(0,0,0,0.15)",
-            }}
-          >
-            {passed ? <IconTrophy size={44} /> : <IconZap size={44} />}
-          </div>
-
-          <h1
-            style={{
-              fontFamily: "var(--font-display)",
-              fontSize: 32,
+              fontSize: 11,
               fontWeight: 700,
-              marginBottom: 8,
-              letterSpacing: "-0.02em",
-              textAlign: "center",
+              letterSpacing: "0.08em",
+              color: "rgba(255,255,255,0.72)",
+              marginBottom: 4,
             }}
           >
-            {passed ? "Hebat!" : "Tetap Semangat!"}, {attempt.childName}!
-          </h1>
-          <p
-            style={{
-              opacity: 0.92,
-              fontSize: 15,
-              marginBottom: 24,
-              textAlign: "center",
-            }}
-          >
-            {passed
-              ? "Kamu lulus dengan nilai bagus."
-              : "Yuk latihan lagi supaya makin jago!"}
-          </p>
-
-          <div
-            style={{
-              background: "rgba(255,255,255,0.18)",
-              borderRadius: "var(--radius-lg)",
-              padding: 24,
-              backdropFilter: "blur(8px)",
-              border: "1px solid rgba(255,255,255,0.18)",
-              minWidth: 240,
-              marginBottom: 28,
-              textAlign: "center",
-            }}
-          >
+            {isAllPendingEssay
+              ? "STATUS PENILAIAN"
+              : hasPendingEssay
+                ? "SKOR SEMENTARA"
+                : "SKOR AKHIR"}
+          </div>
+          {isAllPendingEssay ? (
             <div
               style={{
-                fontSize: 12,
-                opacity: 0.85,
-                marginBottom: 6,
-                fontWeight: 600,
-                letterSpacing: 1,
+                fontFamily: "var(--font-display)",
+                fontSize: 24,
+                fontWeight: 800,
+                color: "var(--accent)",
+                marginBottom: 14,
               }}
             >
-              SKOR PILIHAN GANDA
+              Menunggu Review Orang Tua
             </div>
+          ) : (
             <div
               style={{
-                fontSize: 56,
+                fontFamily: "var(--font-display)",
+                fontSize: 48,
                 fontWeight: 800,
-                lineHeight: 1,
-                marginBottom: 4,
+                lineHeight: 1.05,
+                color: "#ffffff",
+                marginBottom: 14,
               }}
             >
               {total}
-              <span style={{ fontSize: 24, opacity: 0.7 }}>
-                /{max}
-              </span>
-            </div>
-            <div
-              style={{
-                fontSize: 14,
-                opacity: 0.85,
-              }}
-            >
-              {pct}% · {passed ? "Lulus" : "Belum lulus"}
-            </div>
-            <div
-              style={{
-                marginTop: 12,
-                paddingTop: 12,
-                borderTop: "1px solid rgba(255,255,255,0.15)",
-                fontSize: 13,
-                opacity: 0.85,
-              }}
-            >
               <span
                 style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
+                  fontSize: 22,
+                  color: "rgba(255,255,255,0.65)",
+                  fontWeight: 700,
                 }}
               >
-                <IconPenTool size={13} />
-                Essay sedang direview Bunda
+                {" "}
+                / {max} Poin
               </span>
             </div>
-          </div>
+          )}
 
-          {/* ── Ringkasan jawaban ────────────────────────────────────────────
-              Yang ditampilkan: nomor soal, soal itu sendiri, jawaban anak,
-              dan apakah itu benar.
-
-              Yang tidak ditampilkan: jawaban yang benar. Kalau jawabannya
-              salah, di sini hanya tertulis nomornya salah. Kuncinya sendiri
-              tidak pernah masuk ke jalur ini, query getAttemptSummaryForChild()
-              tidak mengambil kolom correct_answer, sehingga tidak ada yang
-              bisa bocor karena "lupa dihapus" di suatu tempat. */}
-          {summary.length > 0 && (
-            <section
+          {/* 3 Stat Tiles */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, 1fr)",
+              gap: 10,
+            }}
+          >
+            <div
               style={{
-                width: "100%",
-                maxWidth: 460,
-                marginBottom: 24,
+                background: "var(--sky-tile)",
+                border: "1px solid var(--sky-border)",
+                borderRadius: 14,
+                padding: "12px 8px",
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: "var(--font-display)",
+                  fontSize: 18,
+                  fontWeight: 800,
+                  color: "#ffffff",
+                }}
+              >
+                {pgItems.length > 0 ? `${pgCorrect}/${pgItems.length}` : "—"}
+              </div>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.76)" }}>
+                PG Benar
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: "var(--sky-tile)",
+                border: "1px solid var(--sky-border)",
+                borderRadius: 14,
+                padding: "12px 8px",
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: "var(--font-display)",
+                  fontSize: 18,
+                  fontWeight: 800,
+                  color: hasPendingEssay ? "var(--accent)" : "#ffffff",
+                }}
+              >
+                {essayItems.length === 0
+                  ? "Tidak ada"
+                  : hasPendingEssay
+                    ? `${essayPending} Pending`
+                    : `${essayGraded} Dinilai`}
+              </div>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.76)" }}>
+                Status Essay
+              </div>
+            </div>
+
+            <div
+              style={{
+                background: "var(--sky-tile)",
+                border: "1px solid var(--sky-border)",
+                borderRadius: 14,
+                padding: "12px 8px",
+              }}
+            >
+              <div
+                style={{
+                  fontFamily: "var(--font-display)",
+                  fontSize: 18,
+                  fontWeight: 800,
+                  color: "#ffffff",
+                }}
+              >
+                {durationLabel}
+              </div>
+              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.76)" }}>
+                Durasi
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Warm Cream Parent Notes Card (shown prominently when parent commented) */}
+        {parentNotes.length > 0 && (
+          <section
+            style={{
+              width: "100%",
+              background: "#FEF6E2",
+              border: "1.5px solid #F2D492",
+              borderRadius: 20,
+              padding: "18px 20px",
+              color: "#4A2500",
+              marginBottom: 20,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                fontFamily: "var(--font-display)",
+                fontWeight: 800,
+                fontSize: 15,
+                marginBottom: 10,
+              }}
+            >
+              <IconMessageCircle size={18} />
+              <span>Catatan Penyemangat dari Orang Tua</span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {parentNotes.map((note) => (
+                <div
+                  key={note.index}
+                  style={{
+                    background: "#ffffff",
+                    border: "1px solid #F2D492",
+                    borderRadius: 12,
+                    padding: "10px 12px",
+                    fontSize: 13,
+                    lineHeight: 1.55,
+                    color: "#4A2500",
+                  }}
+                >
+                  <strong style={{ color: "#7A4600" }}>
+                    Soal #{note.index}:
+                  </strong>{" "}
+                  {note.parentComment}
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* High-Contrast White Summary Sheet */}
+        {summary.length > 0 && (
+          <section
+            style={{
+              width: "100%",
+              background: "#ffffff",
+              color: "var(--text)",
+              borderRadius: 24,
+              padding: "24px 20px",
+              boxShadow: "0 14px 36px rgba(0, 0, 0, 0.24)",
+              marginBottom: 24,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                flexWrap: "wrap",
+                marginBottom: 14,
               }}
             >
               <h2
                 style={{
-                  fontSize: 17,
+                  fontFamily: "var(--font-display)",
+                  fontSize: 18,
                   fontWeight: 800,
-                  marginBottom: 4,
-                  textAlign: "left",
+                  color: "var(--text)",
+                  margin: 0,
                 }}
               >
-                Ringkasan jawaban
+                Ringkasan Jawaban
               </h2>
-              <p
-                style={{
-                  fontSize: 12,
-                  opacity: 0.8,
-                  marginBottom: 12,
-                  textAlign: "left",
-                }}
-              >
-                {tally.correct} benar
-                {tally.wrong > 0 ? ` · ${tally.wrong} salah` : ""}
-                {tally.partial > 0 ? ` · ${tally.partial} sebagian benar` : ""}
-                {tally.pending > 0 ? ` · ${tally.pending} menunggu review` : ""}
-              </p>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                <span className="t-tag success" style={{ fontSize: 11 }}>
+                  {tally.correct} benar
+                </span>
+                {tally.wrong > 0 && (
+                  <span className="t-tag danger" style={{ fontSize: 11 }}>
+                    {tally.wrong} salah
+                  </span>
+                )}
+                {tally.partial > 0 && (
+                  <span className="t-tag warning" style={{ fontSize: 11 }}>
+                    {tally.partial} sebagian benar
+                  </span>
+                )}
+                {tally.pending > 0 && (
+                  <span className="t-tag primary" style={{ fontSize: 11 }}>
+                    {tally.pending} menunggu review
+                  </span>
+                )}
+              </div>
+            </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {summary.map((a) => {
-                  const st = STATUS_STYLE[a.status];
-                  return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {summary.map((a) => {
+                const st =
+                  LIGHT_STATUS_STYLE[a.status] ?? LIGHT_STATUS_STYLE.pending;
+                return (
+                  <div
+                    key={a.index}
+                    style={{
+                      border: "1px solid var(--border-soft)",
+                      borderRadius: 16,
+                      padding: 16,
+                      background: "var(--bg)",
+                    }}
+                  >
                     <div
-                      key={a.index}
                       style={{
                         display: "flex",
-                        gap: 12,
-                        padding: 14,
-                        borderRadius: "var(--radius-lg)",
-                        background: "rgba(255,255,255,0.1)",
-                        border: "1px solid rgba(255,255,255,0.15)",
-                        textAlign: "left",
+                        alignItems: "center",
+                        gap: 10,
+                        marginBottom: 10,
+                        flexWrap: "wrap",
                       }}
                     >
-                      <div
+                      <span
                         style={{
-                          width: 30,
-                          height: 30,
+                          width: 28,
+                          height: 28,
                           borderRadius: "50%",
-                          background: "rgba(255,255,255,0.16)",
-                          color: "#fff",
-                          display: "flex",
+                          background: "var(--brand-navy)",
+                          color: "#ffffff",
+                          display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          fontWeight: 700,
+                          fontWeight: 800,
                           fontSize: 12,
                           flexShrink: 0,
                         }}
                       >
                         {a.index}
-                      </div>
+                      </span>
 
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 8,
-                            marginBottom: 6,
-                            flexWrap: "wrap",
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 5,
-                              padding: "3px 9px",
-                              borderRadius: 999,
-                              background: st.bg,
-                              color: st.fg,
-                              fontSize: 11,
-                              fontWeight: 700,
-                            }}
-                          >
-                            <st.Icon size={12} />
-                            {st.label}
-                          </span>
-                          <span style={{ fontSize: 11, opacity: 0.75 }}>
-                            {a.type === "essay" ? "Essay" : "Pilihan ganda"} ·{" "}
-                            {a.points} poin
-                          </span>
-                        </div>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          padding: "4px 10px",
+                          borderRadius: 999,
+                          background: st.bg,
+                          color: st.fg,
+                          fontSize: 11,
+                          fontWeight: 800,
+                        }}
+                      >
+                        <st.Icon size={12} />
+                        {st.label}
+                      </span>
 
-                        <div
-                          style={{
-                            fontSize: 14,
-                            fontWeight: 600,
-                            marginBottom: 6,
-                            lineHeight: 1.35,
-                            display: "-webkit-box",
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: "vertical",
-                            overflow: "hidden",
-                          }}
-                        >
-                          {a.prompt}
-                        </div>
-
-                        <div style={{ fontSize: 13, lineHeight: 1.45 }}>
-                          <span style={{ opacity: 0.72 }}>Jawabanmu: </span>
-                          <span style={{ fontWeight: 600 }}>
-                            {a.given ?? "Tidak dijawab"}
-                          </span>
-                        </div>
-
-                        {a.scoreLabel && (
-                          <div
-                            style={{
-                              fontSize: 12,
-                              opacity: 0.85,
-                              marginTop: 4,
-                              fontWeight: 600,
-                            }}
-                          >
-                            Nilai dari Bunda: {a.scoreLabel}
-                          </div>
-                        )}
-                      </div>
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: "var(--text-muted)",
+                          marginLeft: "auto",
+                        }}
+                      >
+                        {a.type === "essay" ? "Essay" : "Pilihan Ganda"} ·{" "}
+                        {a.points} poin
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
 
-          <div
+                    <div
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 700,
+                        color: "var(--text)",
+                        lineHeight: 1.45,
+                        marginBottom: 8,
+                      }}
+                    >
+                      {a.prompt}
+                    </div>
+
+                    <div
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid var(--border-soft)",
+                        borderRadius: 12,
+                        padding: "10px 12px",
+                        fontSize: 13,
+                        lineHeight: 1.5,
+                        color: "var(--text)",
+                      }}
+                    >
+                      <span
+                        style={{
+                          color: "var(--text-muted)",
+                          fontWeight: 600,
+                        }}
+                      >
+                        Jawabanmu:{" "}
+                      </span>
+                      <span style={{ fontWeight: 600 }}>
+                        {a.given ?? "Tidak dijawab"}
+                      </span>
+                    </div>
+
+                    {a.scoreLabel && (
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: "var(--primary-ink)",
+                          fontWeight: 700,
+                          marginTop: 8,
+                        }}
+                      >
+                        Nilai essay dari orang tua: {a.scoreLabel}
+                      </div>
+                    )}
+
+                    {a.parentComment && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          padding: "10px 12px",
+                          borderRadius: 12,
+                          background: "#FEF6E2",
+                          border: "1px solid #F2D492",
+                          fontSize: 12,
+                          lineHeight: 1.55,
+                          color: "#4A2500",
+                        }}
+                      >
+                        <strong style={{ color: "#7A4600" }}>
+                          Catatan orang tua:{" "}
+                        </strong>
+                        <span>{a.parentComment}</span>
+                      </div>
+                    )}
+
+                    {quiz.showExplanation && a.explanation && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          padding: "10px 12px",
+                          borderRadius: 12,
+                          background: "#F0F9FA",
+                          border: "1px solid #B8E1E8",
+                          fontSize: 12,
+                          lineHeight: 1.55,
+                          color: "#12505D",
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            fontWeight: 800,
+                            marginBottom: 2,
+                          }}
+                        >
+                          <IconSparkles size={13} />
+                          <span>Pembahasan:</span>
+                        </div>{" "}
+                        <span>{a.explanation}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Distinct bottom actions */}
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 420,
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+          }}
+        >
+          <Link
+            href={`/play/${uuid}`}
             style={{
-              fontSize: 13,
-              opacity: 0.85,
-              maxWidth: 320,
-              marginBottom: 24,
-              textAlign: "center",
+              width: "100%",
+              minHeight: 52,
+              borderRadius: 14,
+              background: "var(--accent)",
+              color: "var(--accent-on-solid)",
+              fontWeight: 800,
+              fontSize: 15,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              boxShadow: "0 10px 24px rgba(0,0,0,0.22)",
             }}
           >
-            Hasil sudah dikirim ke Bunda/Pak kamu. Mereka akan review essay kamu
-            dalam beberapa waktu ya!
-          </div>
+            <span>Kerjakan Ulang</span>
+            <IconArrowRight size={17} />
+          </Link>
 
           <Link
-            href={`/play/${uuid}`}
-            className="btn btn-accent"
-            style={{ maxWidth: 280, fontWeight: 700 }}
+            href="/"
+            style={{
+              width: "100%",
+              minHeight: 48,
+              borderRadius: 14,
+              background: "var(--sky-tile)",
+              border: "1px solid var(--sky-border)",
+              color: "#ffffff",
+              fontWeight: 700,
+              fontSize: 14,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            Selesai
+            Ke Beranda EaLearn
           </Link>
-          <Link
-            href={`/play/${uuid}`}
-            className="btn btn-ghost"
-            style={{ maxWidth: 280, marginTop: 8, color: "#fff" }}
-          >
-            Kerjain Lagi <IconArrowRight size={16} />
-          </Link>
-        </main>
-      </div>
-    </>
+        </div>
+
+        <p
+          style={{
+            marginTop: 18,
+            fontSize: 12,
+            color: "rgba(255,255,255,0.72)",
+            textAlign: "center",
+            maxWidth: 380,
+            lineHeight: 1.5,
+          }}
+        >
+          {hasPendingEssay
+            ? "Hasil sudah terkirim ke orang tua. Buka lagi tautan ini setelah essay selesai direview untuk melihat nilai akhir."
+            : "Hasil belajarmu sudah otomatis tersimpan di dasbor orang tua."}
+        </p>
+      </main>
+    </div>
   );
 }

@@ -105,13 +105,16 @@ export async function hit(
 export async function peek(
   key: string,
   limit: number,
-  _windowMs: number,
 ): Promise<RateLimitResult> {
   const row = await getRow<{ hits: number; expires_at: string }>(
     `SELECT hits, expires_at FROM rate_limits WHERE key = ?`,
     [key],
   );
   if (!row) return ALLOWED;
+  // A window that has already closed no longer restricts the caller.
+  // Without this check, an account that hit the limit stayed locked out
+  // until the 24-hour cold-start cleanup pruned rate_limits.
+  if (row.expires_at < new Date().toISOString()) return ALLOWED;
   const hits = Number(row.hits);
   if (hits <= limit) return { ok: true, hits, retryAfter: 0 };
   return { ok: false, hits, retryAfter: retrySeconds(row.expires_at) };
@@ -147,7 +150,7 @@ export const LIMITS = {
 } as const;
 
 export const KEYS = {
-  loginAccount: (email: string) => `login:acct:${email.toLowerCase()}`,
+  loginAccount: (email: string) => `login:acct:${email.toLowerCase().trim()}`,
   loginIp: (ip: string) => `login:ip:${ip}`,
   signupIp: (ip: string) => `signup:ip:${ip}`,
   uploadUser: (userId: string) => `upload:user:${userId}`,

@@ -3,23 +3,19 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import {
   getQuizById,
-  getUserById,
-  getQuizStats,
+  listQuizQuestions,
   listAttempts,
+  getAttemptStats,
 } from "@/lib/queries/data";
 import {
   IconArrowLeft,
-  IconShare,
+  IconArrowRight,
   IconChart,
-  IconClipboard,
-  IconShare as IconShareAlt,
   IconEdit,
-  IconBook,
-  IconChild,
-  IconClock,
-  IconRocket,
+  IconExternalLink,
+  IconQrCode,
 } from "@/components/Icon";
-import { timeAgoID } from "@/lib/utils";
+import { timeAgoID, durationID } from "@/lib/utils";
 import { PublishButton } from "@/components/PublishButton";
 
 export default async function QuizDetailPage({
@@ -28,398 +24,419 @@ export default async function QuizDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await auth();
-  if (!session?.user) redirect("/login");
-  const user = await getUserById(session.user.id);
-  if (!user) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
   const { id } = await params;
   const quiz = await getQuizById(id);
   if (!quiz) notFound();
-  if (quiz.userId !== user.id) notFound();
+  if (quiz.userId !== session.user.id) notFound();
 
-  const stats = await getQuizStats(quiz.id);
-  const attempts = await listAttempts(quiz.id);
+  const [questions, attempts, attemptStats] = await Promise.all([
+    listQuizQuestions(quiz.id),
+    listAttempts(quiz.id),
+    getAttemptStats(quiz.id),
+  ]);
+
   const isDraft = quiz.status === "draft";
-  const recentAttempt = attempts[0];
-
-  // Subject color
-  const subjectColor = quiz.subject?.toLowerCase().includes("matematika")
-    ? "var(--primary)"
-    : quiz.subject?.toLowerCase().includes("ipa")
-    ? "var(--accent-dark)"
-    : "var(--info)";
+  const pgCount = questions.filter((q) => q.type === "multiple_choice").length;
+  const essayCount = questions.filter((q) => q.type === "essay").length;
+  const graded = attempts.filter((a) => a.status === "graded" && a.totalScore != null);
+  const passCount = graded.filter((a) =>
+    a.totalScore != null && a.maxScore > 0
+      ? (a.totalScore / a.maxScore) * 100 >= quiz.passThreshold
+      : false,
+  ).length;
+  const passRate = graded.length > 0 ? Math.round((passCount / graded.length) * 100) : null;
+  const estMinutes = quiz.estimatedMinutes ?? Math.max(1, Math.ceil(questions.length * 1.5));
 
   return (
-    <>
-      <div className="bg-aurora bg-aurora-quiz" aria-hidden="true" />
-      <div className="shell-mobile-full" style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}>
-        <header className="page-header">
-          <Link href="/dashboard" className="back" aria-label="Kembali">
-            <IconArrowLeft size={20} />
-          </Link>
-          <h1 style={{ fontSize: 14 }}>{quiz.title}</h1>
-          <Link href={`/quiz/${quiz.id}/share`} className="action" aria-label="Share">
-            <IconShare size={18} />
-          </Link>
-        </header>
-
-        <main
-          className="animate-fade-in"
-          style={{ flex: 1, padding: "16px" }}
+    <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", flexDirection: "column" }}>
+      <header className="editor-toolbar">
+        <Link
+          href="/dashboard"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 14,
+            fontWeight: 600,
+            color: "var(--primary)",
+          }}
         >
-          {/* Hero card */}
-          <div
-            style={{
-              position: "relative",
-              borderRadius: "var(--radius-lg)",
-              padding: "32px 20px 24px",
-              background: `linear-gradient(135deg, ${subjectColor} 0%, var(--primary-dark) 100%)`,
-              color: "#fff",
-              marginBottom: 16,
-              overflow: "hidden",
-              boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
-            }}
-          >
-            <div
-              className="glow-veil"
+          <IconArrowLeft size={16} />
+          Dashboard
+        </Link>
+        <div
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 14,
+            fontWeight: 700,
+            color: "var(--text)",
+          }}
+        >
+          Detail Kuis
+        </div>
+        <Link
+          href={`/quiz/${quiz.id}/edit`}
+          style={{
+            fontSize: 13,
+            fontWeight: 600,
+            color: "var(--primary)",
+          }}
+        >
+          Edit
+        </Link>
+      </header>
+
+      <main
+        className="animate-fade-in"
+        style={{
+          flex: 1,
+          width: "100%",
+          maxWidth: 720,
+          margin: "0 auto",
+          padding: "20px 16px 48px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 18,
+        }}
+      >
+        {/* Solid Deep Navy Hero Card */}
+        <section
+          style={{
+            background: "var(--brand-navy)",
+            color: "#ffffff",
+            borderRadius: 20,
+            padding: 24,
+            display: "flex",
+            flexDirection: "column",
+            gap: 12,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <span
               style={{
-                backgroundImage:
-                  "radial-gradient(circle at 70% 30%, rgba(255,255,255,0.2) 0%, transparent 40%)",
+                padding: "4px 12px",
+                borderRadius: 999,
+                fontSize: 12,
+                fontWeight: 700,
+                background: isDraft ? "var(--sky-tile)" : "var(--success-soft)",
+                color: isDraft ? "#ffffff" : "var(--success-ink)",
               }}
-            />
-            <div style={{ position: "relative" }}>
-              <span
-                className="t-tag"
-                style={{
-                  background: isDraft ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.18)",
-                  color: "#fff",
-                  fontWeight: 600,
-                  marginBottom: 12,
-                }}
-              >
-                {isDraft ? "Draft" : "Published"}
-              </span>
-              <h2 style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.2, marginBottom: 12 }}>
-                {quiz.title}
-              </h2>
-              {quiz.description && (
-                <p style={{ fontSize: 13, opacity: 0.92, marginBottom: 16, lineHeight: 1.5 }}>
-                  {quiz.description}
-                </p>
-              )}
-              <div style={{ display: "flex", gap: 16, fontSize: 13, opacity: 0.95, flexWrap: "wrap" }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <IconBook size={14} />
-                  {quiz.subject ?? "Tanpa mapel"}
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <IconChild size={14} />
-                  {quiz.ageRange}
-                </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <IconClipboard size={14} />
-                  {stats.questions} soal
-                </span>
-                {quiz.publishedAt && (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <IconClock size={14} />
-                    {timeAgoID(quiz.publishedAt)}
-                  </span>
-                )}
-              </div>
-            </div>
+            >
+              {isDraft ? "Draft" : "Published"}
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--sky-muted)" }}>
+              {quiz.subject || "Umum"} · {quiz.ageRange}
+            </span>
           </div>
 
-          {/* Stats strip */}
-          <div
+          <h1
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-              gap: 8,
-              marginBottom: 20,
+              fontFamily: "var(--font-display)",
+              fontSize: "clamp(20px, 3.5vw, 26px)",
+              fontWeight: 700,
+              margin: 0,
+              lineHeight: 1.25,
             }}
           >
-            <div
-              className="card-flat"
+            {quiz.title}
+          </h1>
+
+          {quiz.description && (
+            <p style={{ margin: 0, fontSize: 13, color: "var(--sky-muted)", lineHeight: 1.55 }}>
+              {quiz.description}
+            </p>
+          )}
+
+          <div style={{ fontSize: 12, color: "var(--sky-muted)" }}>
+            {questions.length} Soal ({pgCount} PG · {essayCount} Essay) · Target KKM {quiz.passThreshold}% · ±{estMinutes} Menit
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, marginTop: 4 }}>
+            <div style={{ background: "var(--sky-tile)", borderRadius: 12, padding: "10px 12px" }}>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 700 }}>
+                {attemptStats.total}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--sky-muted)" }}>Attempt</div>
+            </div>
+            <div style={{ background: "var(--sky-tile)", borderRadius: 12, padding: "10px 12px" }}>
+              <div
+                style={{
+                  fontFamily: "var(--font-display)",
+                  fontSize: 22,
+                  fontWeight: 700,
+                  color: "var(--accent)",
+                }}
+              >
+                {attemptStats.avgScore !== null ? `${attemptStats.avgScore}%` : "—"}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--sky-muted)" }}>Rata-rata</div>
+            </div>
+            <div style={{ background: "var(--sky-tile)", borderRadius: 12, padding: "10px 12px" }}>
+              <div
+                style={{
+                  fontFamily: "var(--font-display)",
+                  fontSize: 22,
+                  fontWeight: 700,
+                  color: "#6ee7b7",
+                }}
+              >
+                {passRate !== null ? `${passRate}%` : "—"}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--sky-muted)" }}>Lulus KKM</div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2x2 Quick Action Grid */}
+        <section
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(2, 1fr)",
+            gap: 12,
+          }}
+        >
+          <Link
+            href={`/quiz/${quiz.id}/edit`}
+            className="card card-clickable"
+            style={{
+              padding: 16,
+              borderRadius: 16,
+              border: "1px solid var(--border-soft)",
+              boxShadow: "none",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <span style={{ color: "var(--primary)", display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14 }}>
+              <IconEdit size={16} />
+              Edit Soal
+            </span>
+            <span className="t-soft">Ubah / tambah {questions.length} soal</span>
+          </Link>
+
+          <Link
+            href={`/quiz/${quiz.id}/share`}
+            className="card card-clickable"
+            style={{
+              padding: 16,
+              borderRadius: 16,
+              background: "var(--accent-soft)",
+              border: "1px solid var(--accent-border)",
+              boxShadow: "none",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <span style={{ color: "var(--accent-ink)", display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14 }}>
+              <IconQrCode size={16} />
+              Bagikan &amp; QR
+            </span>
+            <span style={{ fontSize: 12, color: "var(--warning-ink)" }}>
+              {isDraft ? "Publish dulu untuk bagikan" : "Link WA & kartu QR"}
+            </span>
+          </Link>
+
+          <Link
+            href={`/quiz/${quiz.id}/results`}
+            className="card card-clickable"
+            style={{
+              padding: 16,
+              borderRadius: 16,
+              border: "1px solid var(--border-soft)",
+              boxShadow: "none",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+            }}
+          >
+            <span style={{ color: "var(--success-ink)", display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14 }}>
+              <IconChart size={16} />
+              Analisis Hasil
+            </span>
+            <span className="t-soft">{attemptStats.total} attempt &amp; analisis soal</span>
+          </Link>
+
+          {!isDraft ? (
+            <Link
+              href={`/play/${quiz.shareUuid}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="card card-clickable"
               style={{
-                padding: 14,
+                padding: 16,
+                borderRadius: 16,
+                border: "1px solid var(--border-soft)",
+                boxShadow: "none",
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <span style={{ color: "var(--info-ink)", display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14 }}>
+                <IconExternalLink size={16} />
+                Pratinjau Anak
+              </span>
+              <span className="t-soft">Buka tampilan layar anak</span>
+            </Link>
+          ) : (
+            <div
+              className="card"
+              style={{
+                padding: 16,
+                borderRadius: 16,
+                border: "1px dashed var(--border)",
+                boxShadow: "none",
+                opacity: 0.72,
+                display: "flex",
+                flexDirection: "column",
+                gap: 6,
+              }}
+            >
+              <span style={{ color: "var(--text-muted)", display: "flex", alignItems: "center", gap: 6, fontWeight: 700, fontSize: 14 }}>
+                <IconExternalLink size={16} />
+                Pratinjau Anak
+              </span>
+              <span className="t-soft">Publish dulu agar bisa dibuka</span>
+            </div>
+          )}
+        </section>
+
+        {/* Recent Child Activity */}
+        <section>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 12,
+            }}
+          >
+            <h2 className="h-section" style={{ margin: 0, fontSize: 15 }}>
+              Aktivitas Terbaru Anak
+            </h2>
+            {attempts.length > 0 && (
+              <Link
+                href={`/quiz/${quiz.id}/results`}
+                style={{ fontSize: 12, fontWeight: 700, color: "var(--primary)", display: "inline-flex", alignItems: "center", gap: 4 }}
+              >
+                Lihat semua ({attempts.length})
+                <IconArrowRight size={13} />
+              </Link>
+            )}
+          </div>
+
+          {attempts.length === 0 ? (
+            <div
+              className="card"
+              style={{
+                padding: 20,
+                borderRadius: 16,
+                border: "1px solid var(--border-soft)",
+                boxShadow: "none",
                 textAlign: "center",
               }}
             >
-              <div style={{ fontSize: 28, fontWeight: 800, color: "var(--primary-dark)" }}>
-                {stats.questions}
-              </div>
-              <div className="t-soft">Soal</div>
+              <p className="t-muted" style={{ margin: 0, fontSize: 13 }}>
+                Belum ada anak yang mengerjakan kuis ini. Bagikan link atau QR Code
+                saat kuis sudah dipublish.
+              </p>
             </div>
-            <div
-              className="card-flat"
-              style={{ padding: 14, textAlign: "center" }}
-            >
-              <div style={{ fontSize: 28, fontWeight: 800, color: "var(--accent-dark)" }}>
-                {stats.attempts}
-              </div>
-              <div className="t-soft">Attempt</div>
-            </div>
-            <div
-              className="card-flat"
-              style={{ padding: 14, textAlign: "center" }}
-            >
-              <div style={{ fontSize: 28, fontWeight: 800, color: "var(--info)" }}>
-                {attempts.filter((a) => a.status === "graded").length}
-              </div>
-              <div className="t-soft">Selesai</div>
-            </div>
-          </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {attempts.slice(0, 3).map((a) => {
+                const pct =
+                  a.totalScore != null && a.maxScore > 0
+                    ? Math.round((a.totalScore / a.maxScore) * 100)
+                    : null;
+                const passed = pct !== null && pct >= quiz.passThreshold;
+                const dur = durationID(a.startedAt, a.submittedAt);
 
-          {/* Action grid */}
-          <h3 className="h-section" style={{ marginBottom: 12 }}>
-            Aksi
-          </h3>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-              gap: 10,
-              marginBottom: 20,
-            }}
-          >
-            <ActionCard
-              href={`/quiz/${quiz.id}/share`}
-              icon={<IconShareAlt size={20} />}
-              title="Share Link"
-              desc={isDraft ? "Publish dulu baru bisa dibagikan" : "Bagikan ke anak"}
-              color="var(--primary)"
-              bg="var(--primary-soft)"
-            />
-            {/* Publish reachable from here, not only from the editor.
-                Previously the only publish button lived inside the editor, so
-                a parent who opened the quiz detail page to send the link to
-                their child had to know to go back and hunt for the button
-                there. The link they got in the meantime was dead: /play/
-                <uuid> answers 404 for anything that is not "ready". */}
-            <PublishActionCard quizId={quiz.id} status={quiz.status} isDraft={isDraft} />
-            <ActionCard
-              href={`/quiz/${quiz.id}/results`}
-              icon={<IconChart size={20} />}
-              title="Lihat Hasil"
-              desc={`${stats.attempts} attempt`}
-              color="var(--accent-dark)"
-              bg="var(--accent-soft)"
-            />
-            {/* Two of these four cards used to point at /quiz/<id>, the page
-                they sit on. "Edit / Ubah detail" in particular looked like it
-                opened the editor and did nothing at all, which is the worst
-                kind of dead link: the one you reach for when you want to change
-                something.
-
-                The "Detail Kuis" card is gone rather than repointed. This IS the
-                detail page, so there is nowhere for it to go; keeping a card
-                that offers an action already on screen just to fill the grid
-                is decoration pretending to be navigation. */}
-            <ActionCard
-              href={`/quiz/${quiz.id}/edit`}
-              icon={<IconEdit size={20} />}
-              title="Edit Soal"
-              desc="Ubah soal & poin"
-              color="var(--text-soft)"
-              bg="var(--bg-soft)"
-            />
-          </div>
-
-          {/* Recent activity */}
-          {recentAttempt && (
-            <section>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: 12,
-                }}
-              >
-                <h3 className="h-section" style={{ margin: 0 }}>
-                  Attempt terakhir
-                </h3>
-                {/* This section only ever renders attempts[0], so with 2+ attempts
-                    the page looked like the others didn't exist, the stat card
-                    right above says "2 Attempt" and then one row appears. Say how
-                    many there are and where the rest live. */}
-                {attempts.length > 1 && (
+                return (
                   <Link
-                    href={`/quiz/${quiz.id}/results`}
-                    className="text-link"
-                    style={{ fontSize: 12 }}
+                    key={a.id}
+                    href={`/quiz/${quiz.id}/results/${a.id}`}
+                    className="card card-clickable"
+                    style={{
+                      padding: 16,
+                      borderRadius: 14,
+                      border: "1px solid var(--border-soft)",
+                      boxShadow: "none",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 6,
+                    }}
                   >
-                    Lihat semua ({attempts.length})
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                      <span style={{ fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
+                        {a.childName}
+                        {a.submittedAt && (
+                          <span style={{ fontWeight: 400, color: "var(--text-muted)", fontSize: 12 }}>
+                            {" · "}
+                            {timeAgoID(a.submittedAt)}
+                          </span>
+                        )}
+                      </span>
+                      {pct !== null ? (
+                        <span
+                          className={`t-tag ${passed ? "success" : "danger"}`}
+                          style={{ borderRadius: 999 }}
+                        >
+                          {passed ? `Lulus ${pct}%` : `Perlu Latihan (${pct}%)`}
+                        </span>
+                      ) : (
+                        <span className="t-tag warning" style={{ borderRadius: 999 }}>
+                          Sedang dikerjakan
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 12, color: "var(--text-soft)" }}>
+                      Skor {a.totalScore ?? 0}/{a.maxScore}
+                      {dur ? ` · Selesai dalam ${dur}` : ""} · Buka detail &amp; review →
+                    </div>
                   </Link>
-                )}
-              </div>
-              <div
-                className="card"
-                style={{
-                  padding: 14,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 14,
-                }}
-              >
-                <div
-                  style={{
-                    width: 48,
-                    height: 48,
-                    borderRadius: "50%",
-                    background: "var(--primary-soft)",
-                    color: "var(--primary-dark)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 700,
-                    fontSize: 18,
-                  }}
-                >
-                  {recentAttempt.childName.charAt(0).toUpperCase()}
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600 }}>{recentAttempt.childName}</div>
-                  <div className="t-soft">
-                    Skor{" "}
-                    {recentAttempt.totalScore != null
-                      ? `${recentAttempt.totalScore}/${recentAttempt.maxScore}`
-                      : "pending"}
-                    {recentAttempt.submittedAt && ` · ${timeAgoID(recentAttempt.submittedAt)}`}
-                  </div>
-                </div>
-                {/* Deep-linked to THIS attempt's breakdown. It used to point at
-                    /results, the all-attempts list, so a parent tapping "Lihat"
-                    on Aisyah's card landed on a list and had to find Aisyah in
-                    it again. */}
-                <Link
-                  href={`/quiz/${quiz.id}/results/${recentAttempt.id}`}
-                  className="text-link"
-                  style={{ fontSize: 12 }}
-                >
-                  Lihat →
-                </Link>
-              </div>
-            </section>
+                );
+              })}
+            </div>
           )}
-        </main>
-      </div>
-    </>
-  );
-}
+        </section>
 
-function ActionCard({
-  href,
-  icon,
-  title,
-  desc,
-  color,
-  bg,
-}: {
-  href: string;
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-  color: string;
-  bg: string;
-}) {
-  return (
-    <Link
-      href={href}
-      className="card card-clickable"
-      style={{
-        padding: 14,
-        textAlign: "left",
-        textDecoration: "none",
-        display: "flex",
-        alignItems: "center",
-        gap: 12,
-      }}
-    >
-      <div
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 12,
-          background: bg,
-          color: color,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        {icon}
-      </div>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontWeight: 600, color: "var(--text)", fontSize: 14 }}>
-          {title}
-        </div>
-        <div className="t-soft" style={{ fontSize: 12 }}>
-          {desc}
-        </div>
-      </div>
-    </Link>
-  );
-}
-
-/**
- * Kartu aksi "Publish" / "Unpublish" yang bentuknya sama dengan ActionCard
- * tapi berupa tombol, karena aksinya bukan navigasi.
- *
- * Card-nya harus setinggi ActionCard lain supaya grid action tidak bergeser
- * saat status kuis berubah dari draft ke published.
- */
-function PublishActionCard({
-  quizId,
-  status,
-  isDraft,
-}: {
-  quizId: string;
-  status: string;
-  isDraft: boolean;
-}) {
-  return (
-    <div
-      className="card"
-      style={{
-        padding: 14,
-        textAlign: "left",
-        display: "flex",
-        alignItems: "center",
-        gap: 12,
-      }}
-    >
-      <div
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 12,
-          background: isDraft ? "var(--success-soft, var(--primary-soft))" : "var(--bg-soft)",
-          color: isDraft ? "var(--success-ink, var(--primary-ink))" : "var(--text-soft)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flexShrink: 0,
-        }}
-      >
-        {isDraft ? <IconRocket size={20} /> : <IconShare size={20} />}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, color: "var(--text)", fontSize: 14 }}>
-          {isDraft ? "Publish Kuis" : "Unpublish"}
-        </div>
-        <div className="t-soft" style={{ fontSize: 12 }}>
-          {isDraft ? "Buka link untuk anak" : "Tutup link untuk anak"}
-        </div>
-      </div>
-      <PublishButton
-        quizId={quizId}
-        status={status}
-        label={isDraft ? "Publish" : "Unpublish"}
-        variant="ghost"
-      />
+        {/* Bottom Publish / Unpublish Control Card */}
+        <section
+          className="card"
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            border: "1px solid var(--border-soft)",
+            boxShadow: "none",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>
+              {isDraft ? "Kuis masih berstatus Draft" : "Kuis aktif & bisa dibuka anak"}
+            </div>
+            <div className="t-soft">
+              {isDraft
+                ? "Publish sekarang agar link & QR Code bisa dikerjakan anak."
+                : "Kamu bisa mengembalikan ke Draft kapan saja untuk menutup akses."}
+            </div>
+          </div>
+          <PublishButton
+            quizId={quiz.id}
+            status={quiz.status}
+            variant={isDraft ? "primary" : "ghost"}
+            label={isDraft ? "Publish Kuis" : "Jadikan Draft"}
+          />
+        </section>
+      </main>
     </div>
   );
 }

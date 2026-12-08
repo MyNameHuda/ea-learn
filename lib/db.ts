@@ -69,7 +69,6 @@ function connectionString(): string {
 declare global {
   // Next.js hot-reloads modules in development; without this the pool is
   // rebuilt on every edit until Postgres refuses new connections.
-  // eslint-disable-next-line no-var
   var __ealearnPool: Pool | undefined;
 }
 
@@ -88,10 +87,10 @@ function createPool(): Pool {
     max: 1,
     idleTimeoutMillis: 10_000,
     connectionTimeoutMillis: 15_000,
-    // Neon and Supabase both require TLS; the URL carries sslmode, and this is
-    // the belt to that suspenders. pgv8 rejects self-signed certs by default,
-    // which is correct, do not disable it to silence a connection error.
-    ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: false },
+    // Neon and Supabase both require TLS with trusted CA certificates.
+    // Verify certificates by default; only disable TLS when DATABASE_SSL=false
+    // (e.g. local Docker Postgres without TLS).
+    ssl: process.env.DATABASE_SSL === "false" ? false : { rejectUnauthorized: true },
   });
 
   // A pool error with no listener is an unhandled rejection that takes the
@@ -282,6 +281,49 @@ const SCHEMA_SQL = `
     created_at      TEXT NOT NULL DEFAULT ''
   );
   CREATE UNIQUE INDEX IF NOT EXISTS idx_answers_attempt_question ON answers(attempt_id, question_id);
+
+  -- EaLearn v6 optional quiz settings, question explanations, and child avatar.
+  -- Uses the same catalog-first check as token_version so steady-state cold
+  -- starts never take an AccessExclusiveLock.
+  DO $$
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_attribute
+       WHERE attrelid = to_regclass('quizzes') AND attname = 'pass_threshold' AND NOT attisdropped
+    ) THEN
+      ALTER TABLE quizzes ADD COLUMN pass_threshold INTEGER NOT NULL DEFAULT 70;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_attribute
+       WHERE attrelid = to_regclass('quizzes') AND attname = 'estimated_minutes' AND NOT attisdropped
+    ) THEN
+      ALTER TABLE quizzes ADD COLUMN estimated_minutes INTEGER;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_attribute
+       WHERE attrelid = to_regclass('quizzes') AND attname = 'show_explanation' AND NOT attisdropped
+    ) THEN
+      ALTER TABLE quizzes ADD COLUMN show_explanation INTEGER NOT NULL DEFAULT 1;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_attribute
+       WHERE attrelid = to_regclass('quizzes') AND attname = 'shuffle_questions' AND NOT attisdropped
+    ) THEN
+      ALTER TABLE quizzes ADD COLUMN shuffle_questions INTEGER NOT NULL DEFAULT 0;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_attribute
+       WHERE attrelid = to_regclass('questions') AND attname = 'explanation' AND NOT attisdropped
+    ) THEN
+      ALTER TABLE questions ADD COLUMN explanation TEXT;
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM pg_attribute
+       WHERE attrelid = to_regclass('attempts') AND attname = 'child_avatar' AND NOT attisdropped
+    ) THEN
+      ALTER TABLE attempts ADD COLUMN child_avatar TEXT;
+    END IF;
+  END $$;
 `;
 
 let schemaPromise: Promise<void> | null = null;

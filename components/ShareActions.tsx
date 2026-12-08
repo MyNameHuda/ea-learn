@@ -1,23 +1,5 @@
 "use client";
 
-/**
- * ShareActions: the interactive half of /quiz/[id]/share.
- *
- * This used to be rendered inline from a Server Component. No "use client", no
- * state, and every button was dead: "Copy Link" did nothing on tap and the six
- * channel tiles were decorative rectangles. A parent tapping "Copy Link" and
- * getting no response is a total failure of the one job this screen exists to
- * do, so the buttons now do real work.
- *
- *   - Copy   → navigator.clipboard, with a visible copied state
- *   - Share  → Web Share API when the device has it (the good path on phones)
- *   - Tiles  → real wa.me / t.me / mailto: / sms: deep links
- *
- * Every channel also degrades safely: if the clipboard API is blocked (older
- * browsers, non-secure origins) we say so and leave the link selectable rather
- * than silently doing nothing.
- */
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   IconCheck,
@@ -56,14 +38,6 @@ export default function ShareActions({ shareUrl, title }: Props) {
     }, 2400);
   }, []);
 
-  /**
-   * Legacy copy path. `navigator.clipboard` is refused in more real situations
-   * than people expect: older Firefox, non-secure origins, enterprise
-   * clipboard policies, and automation contexts all reject with
-   * NotAllowedError. A hidden textarea + execCommand still works there, and a
-   * copy button that silently does nothing is worse than one that never
-   * shipped.
-   */
   const legacyCopy = useCallback((text: string) => {
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -89,18 +63,18 @@ export default function ShareActions({ shareUrl, title }: Props) {
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
-      flash("Link tersalin!");
+      flash("Link tersalin");
       return;
     } catch {
-      // fall through to the legacy path
+      // fall through
     }
     if (legacyCopy(shareUrl)) {
       setCopied(true);
-      flash("Link tersalin!");
+      flash("Link tersalin");
       return;
     }
     setCopied(false);
-    flash("Browser menolak copy otomatis, blok link di bawah, lalu salin manual.");
+    flash("Browser menolak copy otomatis, blok link di bawah lalu salin manual.");
   }, [shareUrl, flash, legacyCopy]);
 
   const nativeShare = useCallback(async () => {
@@ -108,14 +82,13 @@ export default function ShareActions({ shareUrl, title }: Props) {
       share?: (data: { title: string; text: string; url: string }) => Promise<void>;
     };
     if (!nav.share) {
-      // No Web Share API (desktop Chrome/Firefox) → copying is the useful act.
       await copyLink();
       return;
     }
     try {
       await nav.share({ title, text: title, url: shareUrl });
     } catch {
-      // User dismissed the sheet. Not an error worth surfacing.
+      // dismissed
     }
   }, [title, shareUrl, copyLink]);
 
@@ -124,162 +97,194 @@ export default function ShareActions({ shareUrl, title }: Props) {
   const channels = [
     {
       name: "WhatsApp",
+      desc: "Kirim ke chat anak / grup keluarga",
       icon: IconMessageCircle,
-      color: "#25D366",
+      bg: "var(--success-soft)",
+      border: "var(--success-border)",
+      fg: "var(--success-ink)",
       href: `https://wa.me/?text=${encodeURIComponent(message)}`,
+      external: true,
     },
     {
       name: "Telegram",
+      desc: "Bagikan cepat dengan pesan otomatis",
       icon: IconSend,
-      color: "#0088cc",
+      bg: "var(--info-soft)",
+      border: "var(--info-border)",
+      fg: "var(--info-ink)",
       href: `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`,
+      external: true,
     },
     {
       name: "Email",
+      desc: "Kirim ke email perangkat belajar",
       icon: IconMail,
-      color: "#2a63b8", // Email: brand blue; literal because the tile
-      // tint below is built as `${c.color}1a`, which a var() cannot do.
+      bg: "var(--primary-soft)",
+      border: "#c7d8f4",
+      fg: "var(--primary-ink)",
       href: `mailto:?subject=${encodeURIComponent(`Kuis latihan: ${title}`)}&body=${encodeURIComponent(message)}`,
+      external: false,
     },
     {
-      name: "SMS",
+      name: "SMS / Pesan",
+      desc: "Cocok untuk HP tanpa chat app",
       icon: IconShare,
-      color: "#8a6313", // SMS: accent ink, same literal-hex reason
-      // iOS wants `sms:<body>`, Android wants `sms:?body=<body>`.
-      href: `sms:${encodeURIComponent(`${title}: ${shareUrl}`)}`,
+      bg: "var(--bg)",
+      border: "var(--border)",
+      fg: "var(--text)",
+      href: `sms:?&body=${encodeURIComponent(`${title}: ${shareUrl}`)}`,
+      external: false,
     },
   ];
 
   return (
-    <>
-      {/* Primary action: native share sheet where available, copy otherwise. */}
-      <button
-        type="button"
-        onClick={nativeShare}
-        className="btn btn-accent"
-        style={{ width: "100%", justifyContent: "center", fontWeight: 700 }}
-      >
-        <IconShare size={16} />
-        Bagikan ke anak
-      </button>
-
-      {/* The link itself, always visible, always selectable. */}
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      {/* Link Copy Card */}
       <div
+        className="card"
         style={{
-          marginTop: 16,
-          background: "rgba(255,255,255,0.16)",
-          border: "1px solid rgba(255,255,255,0.2)",
-          borderRadius: "var(--radius)",
-          padding: "10px 12px",
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-          fontSize: 12,
-          lineHeight: 1.45,
-          wordBreak: "break-all",
-          color: "#fff",
-          userSelect: "all",
+          padding: 24,
+          borderRadius: 20,
+          border: "1px solid var(--border-soft)",
+          boxShadow: "none",
+          display: "flex",
+          flexDirection: "column",
+          gap: 14,
         }}
       >
-        {shareUrl}
-      </div>
+        <div>
+          <h2 className="h-title" style={{ fontSize: 20, marginBottom: 4 }}>
+            Tautan Kuis Siap Dibagikan
+          </h2>
+          <p className="t-muted" style={{ margin: 0, fontSize: 14 }}>
+            Anak cukup klik tautan ini, isi nama panggilan, lalu langsung mengerjakan
+            tanpa perlu daftar akun.
+          </p>
+        </div>
 
-      <button
-        type="button"
-        onClick={copyLink}
-        className="btn"
-        aria-live="polite"
-        style={{
-          width: "100%",
-          justifyContent: "center",
-          marginTop: 10,
-          background: copied ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.25)",
-          color: "#fff",
-          padding: "10px 16px",
-          fontSize: 13,
-          fontWeight: 600,
-          transition: "background-color 0.2s ease",
-        }}
-      >
-        {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-        {copied ? "Tersalin!" : "Copy Link"}
-      </button>
-
-      {notice && !copied && (
-        <p
-          role="status"
-          style={{
-            marginTop: 8,
-            fontSize: 12,
-            lineHeight: 1.5,
-            color: "rgba(255,255,255,0.88)",
-          }}
-        >
-          {notice}
-        </p>
-      )}
-
-      {/* Channel tiles, each opens a real share target. */}
-      <h3
-        style={{
-          fontSize: 14,
-          fontWeight: 600,
-          margin: "28px 0 12px",
-          textAlign: "left",
-          opacity: 0.92,
-        }}
-      >
-        Atau share via
-      </h3>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, 1fr)",
-          gap: 10,
-        }}
-      >
-        {channels.map((c) => (
-          <a
-            key={c.name}
-            href={c.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="card"
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <div
             style={{
-              padding: 14,
-              background: "rgba(255,255,255,0.95)",
+              flex: 1,
+              minWidth: 220,
+              minHeight: 46,
+              padding: "10px 14px",
+              borderRadius: 12,
+              background: "var(--bg)",
+              border: "1.5px solid var(--border)",
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+              fontSize: 13,
+              fontWeight: 600,
+              color: "var(--text)",
               display: "flex",
-              flexDirection: "column",
               alignItems: "center",
-              gap: 6,
-              border: "none",
-              textDecoration: "none",
+              wordBreak: "break-all",
+              userSelect: "all",
             }}
           >
-            <span
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: 44,
-                height: 44,
-                borderRadius: 12,
-                background: `${c.color}1a`,
-                color: c.color,
-              }}
-            >
-              <c.icon size={22} />
-            </span>
-            <span
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: "var(--text)",
-              }}
-            >
-              {c.name}
-            </span>
-          </a>
-        ))}
+            {shareUrl}
+          </div>
+
+          <button
+            type="button"
+            onClick={copyLink}
+            aria-live="polite"
+            className="btn"
+            style={{
+              width: "auto",
+              minWidth: 132,
+              minHeight: 46,
+              padding: "10px 18px",
+              background: copied ? "var(--success)" : "var(--primary)",
+              color: "#ffffff",
+              fontSize: 14,
+              fontWeight: 700,
+            }}
+          >
+            {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+            {copied ? "Tersalin" : "Salin Link"}
+          </button>
+        </div>
+
+        {notice && !copied && (
+          <p role="status" className="t-soft" style={{ margin: 0 }}>
+            {notice}
+          </p>
+        )}
+
+        <div>
+          <button
+            type="button"
+            onClick={nativeShare}
+            className="btn btn-accent btn-sm"
+            style={{ width: "auto", minHeight: 40, padding: "8px 16px" }}
+          >
+            <IconShare size={15} />
+            Bagikan lewat Menu Perangkat
+          </button>
+        </div>
       </div>
-    </>
+
+      {/* 2x2 Channel Tiles */}
+      <div
+        className="card"
+        style={{
+          padding: 24,
+          borderRadius: 20,
+          border: "1px solid var(--border-soft)",
+          boxShadow: "none",
+          display: "flex",
+          flexDirection: "column",
+          gap: 12,
+        }}
+      >
+        <h3 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: "var(--text)" }}>
+          Kirim Cepat Lewat Aplikasi Pesan
+        </h3>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+            gap: 12,
+          }}
+        >
+          {channels.map((c) => (
+            <a
+              key={c.name}
+              href={c.href}
+              {...(c.external
+                ? { target: "_blank", rel: "noopener noreferrer" }
+                : {})}
+              style={{
+                padding: 16,
+                borderRadius: 14,
+                background: c.bg,
+                border: `1px solid ${c.border}`,
+                display: "flex",
+                flexDirection: "column",
+                gap: 4,
+                textDecoration: "none",
+                transition: "opacity 0.15s ease",
+              }}
+            >
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 14,
+                  fontWeight: 700,
+                  color: c.fg,
+                }}
+              >
+                <c.icon size={16} />
+                {c.name}
+              </span>
+              <span style={{ fontSize: 12, color: "var(--text-soft)" }}>{c.desc}</span>
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

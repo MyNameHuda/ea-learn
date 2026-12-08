@@ -48,7 +48,7 @@ export default function Error({
         </div>
         <h1 className="h-title">Terjadi kesalahan</h1>
         <p className="t-muted" style={{ marginBottom: 24, maxWidth: 320 }}>
-          Maaf, ada error yang tidak terduga. Coba refresh halaman atau kembali ke dashboard.
+          Maaf, ada error yang tidak terduga. Coba muat ulang halaman atau kembali ke beranda.
         </p>
         {error.digest && (
           <code
@@ -67,8 +67,8 @@ export default function Error({
         <button type="button" onClick={reset} className="btn btn-primary" style={{ maxWidth: 320 }}>
           Coba Lagi
         </button>
-        <Link href="/dashboard" className="btn btn-ghost" style={{ maxWidth: 320, marginTop: 8 }}>
-          ke Dashboard
+        <Link href="/" className="btn btn-ghost" style={{ maxWidth: 320, marginTop: 8 }}>
+          ke Beranda
         </Link>
       </main>
     </MobileFrame>

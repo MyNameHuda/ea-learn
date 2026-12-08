@@ -1,7 +1,12 @@
 // DELETE /api/quiz/[id]/delete: Delete a quiz
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { getQuizById, getUserById, deleteQuiz } from "@/lib/queries/data";
+import {
+  getQuizById,
+  deleteQuiz,
+  listQuizQuestionImageUrls,
+} from "@/lib/queries/data";
+import { deleteCloudinaryImagesByUrls } from "@/lib/cloudinary";
 
 export async function DELETE(
   _req: Request,
@@ -12,17 +17,17 @@ export async function DELETE(
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const user = await getUserById(session.user.id);
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
     const { id } = await params;
     const quiz = await getQuizById(id);
     if (!quiz) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    if (quiz.userId !== user.id) {
+    if (quiz.userId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    const imageUrls = await listQuizQuestionImageUrls(id);
     await deleteQuiz(id);
+    await deleteCloudinaryImagesByUrls(imageUrls);
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("[delete quiz]", e);

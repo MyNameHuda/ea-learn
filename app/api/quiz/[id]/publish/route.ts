@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import {
   getQuizById,
-  getUserById,
   countQuestionsByQuiz,
   listQuizQuestions,
   publishQuiz,
@@ -66,13 +65,11 @@ export async function POST(
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const user = await getUserById(session.user.id);
-    if (!user) return NextResponse.json({ error: "User not found" }, { status: 404 });
 
     const { id } = await params;
     const quiz = await getQuizById(id);
     if (!quiz) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    if (quiz.userId !== user.id) {
+    if (quiz.userId !== session.user.id) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 

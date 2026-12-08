@@ -1,179 +1,249 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getUserById } from "@/lib/queries/data";
+import {
+  getParentSidebarSummary,
+  getUserById,
+  getUserSettings,
+  listQuizzesWithStats,
+} from "@/lib/queries/data";
+import { ParentAppShell } from "@/components/ParentAppShell";
 import { LogoutButton } from "@/components/LogoutButton";
 import {
-  IconArrowLeft,
+  IconArrowRight,
   IconBell,
-  IconShield,
   IconHelpCircle,
+  IconShield,
   IconUser,
   type IconComponent,
 } from "@/components/Icon";
 
+export const metadata = {
+  title: "Profil & Pengaturan",
+};
+
 export default async function ProfilePage() {
   const session = await auth();
-  if (!session?.user) redirect("/login");
-  const user = await getUserById(session.user.id);
-  if (!user) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
-  // Every entry points at a real screen now. These were all href="#" placeholders.
+  const [user, settings, quizzes, summary] = await Promise.all([
+    getUserById(session.user.id),
+    getUserSettings(session.user.id),
+    listQuizzesWithStats(session.user.id),
+    getParentSidebarSummary(session.user.id),
+  ]);
+
+  const displayName = user?.displayName || session.user.name || "Orang Tua";
+  const email = user?.email || session.user.email || "";
+  const totalAttempts = quizzes.reduce((s, q) => s + q.attemptCount, 0);
+  const joined = user?.createdAt ? new Date(user.createdAt) : null;
+  const joinedLabel =
+    joined && !Number.isNaN(joined.getTime())
+      ? joined.toLocaleDateString("id-ID", { month: "short", year: "numeric" })
+      : null;
+
+  const initials = (() => {
+    const parts = displayName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+    return displayName.slice(0, 2).toUpperCase() || "OT";
+  })();
+
   const menuItems: {
     icon: IconComponent;
     title: string;
     desc: string;
+    descTone?: string;
     href: string;
   }[] = [
-    { icon: IconBell, title: "Notifikasi", desc: "Email, WhatsApp, in-app", href: "/profile/notifikasi" },
-    { icon: IconShield, title: "Akun & Keamanan", desc: "Email & password kamu", href: "/profile/akun" },
-    { icon: IconShield, title: "Privasi & Data", desc: "Pengaturan privasi", href: "/profile/privasi" },
-    { icon: IconHelpCircle, title: "Bantuan", desc: "FAQ & kontak support", href: "/profile/bantuan" },
-    { icon: IconUser, title: "Tentang", desc: "Cara kerja EaLearn", href: "/profile/tentang" },
+    {
+      icon: IconUser,
+      title: "Akun & Keamanan",
+      desc: "Edit nama tampilan, ubah password, hapus akun",
+      href: "/profile/akun",
+    },
+    {
+      icon: IconShield,
+      title: "Privasi & Data",
+      desc: settings.anonymousShare
+        ? "Berbagi anonim aktif · Preferensi data"
+        : "Atur mode berbagi anonim & kebijakan data",
+      descTone: settings.anonymousShare ? "var(--success-ink)" : undefined,
+      href: "/profile/privasi",
+    },
+    {
+      icon: IconBell,
+      title: "Notifikasi Orang Tua",
+      desc: "Status kanal notifikasi (segera hadir)",
+      href: "/profile/notifikasi",
+    },
+    {
+      icon: IconHelpCircle,
+      title: "Bantuan & Panduan Orang Tua",
+      desc: "FAQ, tips membuat soal, & kontak dukungan",
+      href: "/profile/bantuan",
+    },
+    {
+      icon: IconShield,
+      title: "Tentang & Kebijakan Legal",
+      desc: "Cara kerja EaLearn, /privasi & /syarat",
+      href: "/profile/tentang",
+    },
   ];
 
   return (
-    <>
-      <div className="bg-aurora bg-aurora-dashboard" aria-hidden="true" />
-      <div
-        className="shell-mobile-full"
-        style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
-      >
-        <header className="page-header">
-          <Link href="/dashboard" className="back" aria-label="Kembali">
-            {/* Was <IconArrowRight style={{ transform: "rotate(180deg)" }} />.
-                The icons destructure only { size, className } and never forward
-                `style` to the <svg>, so that rotation was silently dropped and
-                the "back" arrow pointed forwards. */}
-            <IconArrowLeft size={20} />
-          </Link>
-          <h1>Profil</h1>
-          <div style={{ width: 36 }} />
-        </header>
+    <ParentAppShell
+      userName={displayName}
+      userEmail={email}
+      pendingEssayCount={summary.pendingEssayCount}
+      childrenProgress={summary.childrenProgress}
+      mobileTitle="Profil & Pengaturan"
+    >
+      <div style={{ maxWidth: 680, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20 }}>
+        <h1 className="h-title" style={{ margin: 0 }}>
+          Profil &amp; Pengaturan
+        </h1>
 
-        <main
-          className="animate-fade-in"
-          style={{ flex: 1, padding: "20px 16px 32px" }}
+        {/* Deep Navy Profile Card */}
+        <section
+          style={{
+            background: "var(--brand-navy)",
+            color: "#ffffff",
+            borderRadius: 20,
+            padding: 24,
+            display: "flex",
+            flexDirection: "column",
+            gap: 18,
+          }}
         >
-          {/* Profile card */}
-          <div
-            className="card"
-            style={{
-              textAlign: "center",
-              padding: 28,
-              marginBottom: 24,
-              background:
-                "linear-gradient(135deg, var(--primary-soft) 0%, var(--accent-soft) 100%)",
-            }}
-          >
+          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
             <div
               style={{
-                width: 88,
-                height: 88,
-                borderRadius: "50%",
-                background: "linear-gradient(135deg, var(--primary), var(--primary-dark))",
-                color: "#fff",
-                display: "inline-flex",
+                width: 60,
+                height: 60,
+                borderRadius: 999,
+                background: "var(--accent)",
+                color: "var(--brand-navy)",
+                display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: 36,
-                fontWeight: 800,
-                marginBottom: 12,
-                boxShadow: "var(--shadow-lg)",
+                fontFamily: "var(--font-display)",
+                fontSize: 22,
+                fontWeight: 700,
+                flexShrink: 0,
               }}
             >
-              {user.displayName.charAt(0).toUpperCase()}
+              {initials}
             </div>
-            <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 4 }}>
-              {user.displayName}
-            </h2>
-            <div className="t-muted">{user.email}</div>
-            {/* No verification badge. The column `email_verified` still exists
-                in the schema but nothing sets it any more: signup never sends
-                a code, so there is no verified/unverified state to show. A
-                badge reading "Belum verifikasi" on someone who is signed in
-                and using the app is a contradiction; a badge reading
-                "terverifikasi" would be a claim the app cannot actually make. */}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <h2
+                style={{
+                  fontFamily: "var(--font-display)",
+                  fontSize: 22,
+                  fontWeight: 700,
+                  margin: "0 0 2px",
+                }}
+              >
+                {displayName}
+              </h2>
+              <div style={{ fontSize: 13, color: "var(--sky-muted)", wordBreak: "break-all" }}>
+                {email}
+                {joinedLabel ? ` · Aktif sejak ${joinedLabel}` : ""}
+              </div>
+            </div>
           </div>
 
-          {/* The "Anak-anak" section was removed. The child's name is typed by
-              the child themselves on /play/<uuid>/name when they start a quiz,
-              so a parent-side profile of them was a second place to maintain
-              the same fact, and it was routinely stale, because nothing there
-              wrote back to the attempt rows. Attempt results are the real
-              record of who took a quiz. */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+            <div style={{ background: "var(--sky-tile)", borderRadius: 12, padding: "12px 14px" }}>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 700 }}>
+                {quizzes.length}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--sky-muted)" }}>Kuis Dibuat</div>
+            </div>
+            <div style={{ background: "var(--sky-tile)", borderRadius: 12, padding: "12px 14px" }}>
+              <div style={{ fontFamily: "var(--font-display)", fontSize: 22, fontWeight: 700, color: "#6ee7b7" }}>
+                {totalAttempts}
+              </div>
+              <div style={{ fontSize: 12, color: "var(--sky-muted)" }}>Pengerjaan Anak</div>
+            </div>
+          </div>
+        </section>
 
-          {/* Menu */}
-          <section style={{ marginBottom: 24 }}>
-            <h3 className="h-section" style={{ marginBottom: 12 }}>
-              Pengaturan
-            </h3>
-            <div
-              className="card"
-              style={{ padding: 0, overflow: "hidden" }}
+        {/* Grouped Menu Card */}
+        <section
+          className="card"
+          style={{
+            padding: 0,
+            borderRadius: 20,
+            border: "1px solid var(--border-soft)",
+            boxShadow: "none",
+            overflow: "hidden",
+          }}
+        >
+          {menuItems.map((item, i) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              style={{
+                padding: 16,
+                display: "flex",
+                alignItems: "center",
+                gap: 14,
+                borderBottom:
+                  i < menuItems.length - 1
+                    ? "1px solid var(--border-soft)"
+                    : "none",
+              }}
             >
-              {/* Was menuItems.slice(1): the first entry used to be
-                  "Anak-anak", which the section above already rendered, so it
-                  was dropped here to avoid showing it twice. With that entry
-                  removed, slice(1) silently ate "Notifikasi" instead. Render
-                  the array as-is. */}
-              {menuItems.map((item, i) => (
-                <Link
-                  key={item.title}
-                  href={item.href}
+              <span
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 12,
+                  background: "var(--primary-soft)",
+                  color: "var(--primary)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <item.icon size={18} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text)" }}>
+                  {item.title}
+                </div>
+                <div
                   style={{
-                    padding: 14,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    borderBottom: i < menuItems.length - 1 ? "1px solid var(--border-soft)" : "none",
-                    textDecoration: "none",
-                    color: "var(--text)",
+                    fontSize: 12,
+                    color: item.descTone ?? "var(--text-muted)",
+                    fontWeight: item.descTone ? 600 : 400,
+                    marginTop: 2,
                   }}
                 >
-                  <span
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      width: 40,
-                      height: 40,
-                      borderRadius: 10,
-                      background: "var(--bg-soft)",
-                      color: "var(--primary-ink)",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <item.icon size={20} />
-                  </span>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>
-                      {item.title}
-                    </div>
-                    <div className="t-soft">{item.desc}</div>
-                  </div>
-                  <span style={{ color: "var(--text-muted)", fontSize: 18 }}>›</span>
-                </Link>
-              ))}
-            </div>
-          </section>
+                  {item.desc}
+                </div>
+              </div>
+              <span style={{ color: "var(--primary)", flexShrink: 0 }}>
+                <IconArrowRight size={16} />
+              </span>
+            </Link>
+          ))}
+        </section>
 
-          {/* Logout */}
-          <div style={{ marginTop: 16 }}>
-            <LogoutButton />
+        {/* Legal quick links + Logout */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ display: "flex", justifyContent: "center", gap: 20, fontSize: 12 }}>
+            <Link href="/privasi" className="text-link">
+              Kebijakan Privasi
+            </Link>
+            <Link href="/syarat" className="text-link">
+              Syarat &amp; Ketentuan
+            </Link>
           </div>
-
-          <div
-            className="t-soft"
-            style={{ textAlign: "center", marginTop: 32 }}
-          >
-            {/* Was "EaLearn v0.1 · Dibuat untuk orang tua Indonesia". The version number
-            is release metadata, not something a parent needs on their profile
-            screen, and printing a 0.x on it told users the app was unfinished. */}
-            Dibuat untuk orang tua Indonesia
-          </div>
-        </main>
+          <LogoutButton />
+        </div>
       </div>
-    </>
+    </ParentAppShell>
   );
 }

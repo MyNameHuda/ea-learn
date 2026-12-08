@@ -1,13 +1,15 @@
 import Link from "next/link";
 import {
+  IconArrowRight,
+  IconChart,
   IconCheck,
   IconClipboard,
-  IconShare,
-  IconChart,
+  IconFlask,
   IconList,
   IconPenTool,
+  IconQrCode,
   IconSend,
-  IconFlask,
+  IconShield,
 } from "@/components/Icon";
 import { LogoMark } from "@/components/LogoMark";
 
@@ -16,204 +18,433 @@ const isDev = process.env.NODE_ENV !== "production";
 const features = [
   {
     icon: IconClipboard,
-    title: "Pilihan Ganda & Essay",
-    desc: "Mixed types, max 50 soal per kuis",
+    title: "Pilihan Ganda, Essay & Pembahasan",
+    desc: "Susun hingga 50 soal per kuis, lengkapi dengan gambar diagram serta pembahasan yang tampil otomatis di akhir kuis.",
     color: "var(--primary)",
     bg: "var(--primary-soft)",
   },
   {
-    icon: IconChart,
-    title: "Hybrid Grading",
-    desc: "Auto-grade PG, manual review essay",
-    color: "var(--accent-dark)",
+    icon: IconQrCode,
+    title: "Bagikan Link WhatsApp & Kartu QR",
+    desc: "Kirim lewat WhatsApp atau cetak kartu QR. Anak langsung membuka kuis di HP atau tablet tanpa daftar akun.",
+    color: "var(--accent-ink)",
     bg: "var(--accent-soft)",
   },
   {
-    icon: IconShare,
-    title: "Share via WhatsApp",
-    desc: "Anak kerjain langsung dari link",
-    // Was a hardcoded sage (#5d7050 / #d4dfc9), the v4 brand green, left
-    // behind as a literal and invisible to any palette change. Tokens now.
-    color: "var(--info)",
-    bg: "var(--info-soft)",
+    icon: IconChart,
+    title: "Auto-Grade & Review Essay Hangat",
+    desc: "Pilihan ganda dinilai seketika. Untuk essay, beri nilai dengan bantuan deteksi kata kunci dan tulis catatan semangat untuk anak.",
+    color: "var(--success-ink)",
+    bg: "var(--success-soft)",
+  },
+];
+
+const steps = [
+  {
+    num: 1,
+    icon: IconList,
+    title: "Daftar 30 Detik",
+    desc: "Cukup email dan password orang tua, langsung masuk dashboard.",
+  },
+  {
+    num: 2,
+    icon: IconPenTool,
+    title: "Buat Soal & Pembahasan",
+    desc: "Tambah PG atau essay, atur KKM dan pembahasan untuk anak.",
+  },
+  {
+    num: 3,
+    icon: IconSend,
+    title: "Bagikan Link / QR",
+    desc: "Kirim via WhatsApp atau scan QR langsung dari perangkat anak.",
+  },
+  {
+    num: 4,
+    icon: IconChart,
+    title: "Pantau & Beri Catatan",
+    desc: "Lihat tren skor mingguan, analisis soal tersulit, dan nilai essay.",
   },
 ];
 
 export default function HomePage() {
   return (
-    <>
-      <div className="bg-aurora bg-aurora-landing" aria-hidden="true" />
-      <div className="wide-shell animate-fade-in">
-        <div
-          style={{
-            position: "relative",
-            padding: "32px 0 16px",
-            display: "grid",
-            gridTemplateColumns: "1fr",
-            gap: 32,
-            alignItems: "center",
-          }}
-        >
-          {/* Decorative floating cards, desktop only */}
-          <div className="float-card float-card-1" style={{ display: "none" }}>
-            <div
+    <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)" }}>
+      {/* Sticky Top Navbar */}
+      <header className="landing-nav">
+        <div className="landing-nav__inner">
+          <Link href="/" className="brand-logo" style={{ color: "var(--brand-navy)" }}>
+            <span
               style={{
+                width: 38,
+                height: 38,
+                borderRadius: 10,
+                background: "var(--primary-soft)",
                 display: "flex",
                 alignItems: "center",
-                gap: 6,
-                fontWeight: 600,
-                color: "var(--primary-ink)",
+                justifyContent: "center",
+                padding: 4,
               }}
             >
-              <IconCheck size={13} />
-              Auto-graded
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text-soft)" }}>
-              Latihan Pecahan · 10/10
-            </div>
-          </div>
-          <div className="float-card float-card-2" style={{ display: "none" }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                fontWeight: 600,
-                color: "var(--accent-ink)",
-              }}
-            >
-              <IconSend size={13} />
-              Share ready
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text-soft)" }}>
-              ealearn.id/play/aisah
-            </div>
-          </div>
+              <LogoMark size={30} />
+            </span>
+            <span style={{ fontSize: 20, fontWeight: 700 }}>EaLearn</span>
+          </Link>
 
-          {/* Hero section */}
-          <div style={{ textAlign: "center", maxWidth: 720, margin: "0 auto", position: "relative" }}>
-            <div className="brand-logo" style={{ justifyContent: "center", marginBottom: 32 }}>
-              <LogoMark />
-              <span>EaLearn</span>
-            </div>
-            <h1 className="h-display landing-hero__title">
-              Bikin soal latihan untuk anak,
-              {/* The <br> is display:none on phones, so it collapses the line
-                  break AND the surrounding whitespace, without this the
-                  headline rendered as "anak,dalam 5 menit." */}
-              <br className="landing-hero__break" />{" "}
+          <nav className="landing-nav__links" aria-label="Navigasi halaman utama">
+            <a href="#fitur" style={{ color: "var(--text-soft)" }}>
+              Fitur Utama
+            </a>
+            <a href="#cara-pakai" style={{ color: "var(--text-soft)" }}>
+              Cara Kerja
+            </a>
+            <Link href="/privasi" style={{ color: "var(--text-soft)" }}>
+              Privasi
+            </Link>
+          </nav>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Link
+              href="/login"
+              className="btn btn-ghost btn-sm"
+              style={{ width: "auto", minWidth: 0, padding: "8px 14px", fontWeight: 600 }}
+            >
+              Masuk
+            </Link>
+            <Link
+              href="/signup"
+              className="btn btn-primary btn-sm"
+              style={{ width: "auto", minWidth: 0, padding: "8px 16px", fontWeight: 700 }}
+            >
+              Mulai Gratis
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="wide-shell animate-fade-in" style={{ paddingTop: 32, paddingBottom: 48 }}>
+        {/* Asymmetric Hero with Dual Parent + Child Preview */}
+        <section className="landing-hero-grid" style={{ paddingBottom: 40 }}>
+          <div>
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "6px 14px",
+                borderRadius: 999,
+                background: "var(--primary-soft)",
+                color: "var(--primary)",
+                fontSize: 12,
+                fontWeight: 700,
+                marginBottom: 16,
+              }}
+            >
+              <IconShield size={14} />
+              Untuk Orang Tua &amp; Anak Indonesia
+            </span>
+
+            <h1
+              className="h-display"
+              style={{
+                fontSize: "clamp(30px, 5vw, 44px)",
+                lineHeight: 1.14,
+                marginBottom: 16,
+                color: "var(--text)",
+              }}
+            >
+              Buat kuis latihan untuk anak,{" "}
               <span style={{ color: "var(--primary)" }}>dalam 5 menit.</span>
             </h1>
-            <p className="t-muted landing-hero__sub">
-              Bikin kuis, kirim link-nya ke anak lewat WhatsApp, langsung lihat
-              hasilnya.
+
+            <p
+              className="t-muted"
+              style={{
+                fontSize: 16,
+                lineHeight: 1.65,
+                marginBottom: 24,
+                maxWidth: 520,
+              }}
+            >
+              Susun latihan pilihan ganda &amp; essay yang hangat, bagikan lewat
+              WhatsApp atau QR Code, lalu pantau perkembangan belajar anak dari
+              satu layar tanpa perlu bikin akun untuk anak.
             </p>
 
-            {/* Primary CTA with the secondary directly beneath it. Side by side
-                they read as two competing actions of near-equal weight, a
-                solid green button next to a borderless ghost one is the worst
-                of both. Stacked, the outline variant is unmistakably secondary
-                without demoting it to a bare text link, and the equal width
-                gives the block a deliberate, aligned column. */}
             <div
               style={{
                 display: "flex",
-                flexDirection: "column",
-                alignItems: "stretch",
+                flexWrap: "wrap",
                 gap: 12,
-                maxWidth: 300,
-                margin: "0 auto",
+                marginBottom: 24,
               }}
             >
-              {/* Explicit height on both: .btn-outline adds a 1.5px border, so
-                  the bordered button measured 53px against the solid one's
-                  51px. In a stacked pair that 2px step is plainly visible. */}
               <Link
                 href="/signup"
                 className="btn btn-primary"
-                style={{ width: "100%", height: 52, fontWeight: 700 }}
+                style={{ minHeight: 50, padding: "12px 24px", fontWeight: 700 }}
               >
-                Mulai Gratis
+                Mulai Gratis Sekarang
+                <IconArrowRight size={16} />
               </Link>
               <Link
                 href="/login"
                 className="btn btn-outline"
-                style={{ width: "100%", height: 52, fontWeight: 600 }}
+                style={{ minHeight: 50, padding: "12px 22px", fontWeight: 600 }}
               >
-                Sudah punya akun?
+                Sudah Punya Akun
               </Link>
             </div>
 
-            {/* Trust row. A loose 18px gap left the three items looking
-                unrelated, so they are now separated by hairlines at an even
-                rhythm and the tick is tinted to carry the brand. */}
             <div
-              className="t-soft"
               style={{
-                marginTop: 24,
                 display: "flex",
-                justifyContent: "center",
-                alignItems: "center",
-                gap: 12,
                 flexWrap: "wrap",
+                gap: 16,
                 fontSize: 13,
+                fontWeight: 600,
+                color: "var(--text-soft)",
               }}
             >
-              {["Gratis selamanya", "Tanpa install app", "Bahasa Indonesia"].map(
-                (item, i) => (
+              {["Gratis selamanya", "Tanpa install app", "Anak tanpa login"].map((item) => (
+                <span
+                  key={item}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                >
                   <span
-                    key={item}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 12 }}
+                    style={{
+                      width: 20,
+                      height: 20,
+                      borderRadius: 999,
+                      background: "var(--success-soft)",
+                      color: "var(--success-ink)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                    aria-hidden="true"
                   >
-                    {i > 0 && (
-                      <span
-                        aria-hidden="true"
-                        className="trust-sep"
-                      />
-                    )}
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 6,
-                      }}
-                    >
-                      <span
-                        style={{ color: "var(--primary)", display: "flex" }}
-                        aria-hidden="true"
-                      >
-                        <IconCheck size={14} />
-                      </span>
-                      {item}
-                    </span>
+                    <IconCheck size={12} />
                   </span>
-                ),
-              )}
+                  {item}
+                </span>
+              ))}
             </div>
           </div>
-        </div>
 
-        {/* Features section */}
-        <section className="landing-section">
-          <h2 className="h-section" style={{ textAlign: "center", fontSize: 20 }}>
-            Kenapa EaLearn?
-          </h2>
-          <p
-            className="t-muted"
-            style={{ textAlign: "center", marginBottom: 24, maxWidth: 520, margin: "0 auto 24px" }}
-          >
-            Dirancang khusus untuk flow 1-on-1 antara orang tua dan anak, bukan
-            untuk kelas.
-          </p>
-
+          {/* Product Preview Showcase Card (Parent + Child Experience) */}
           <div
             style={{
-              display: "grid",
-              gap: 12,
-              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-              marginTop: 24,
+              background: "var(--card)",
+              borderRadius: 24,
+              border: "1px solid var(--border-soft)",
+              padding: 20,
+              boxShadow: "var(--shadow-lg)",
             }}
+            aria-label="Pratinjau tampilan EaLearn untuk orang tua dan anak"
           >
+            {/* Parent Top Strip */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                paddingBottom: 14,
+                marginBottom: 16,
+                borderBottom: "1px solid var(--border-soft)",
+                flexWrap: "wrap",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)" }}>
+                  DASHBOARD ORANG TUA
+                </div>
+                <div
+                  style={{
+                    fontFamily: "var(--font-display)",
+                    fontSize: 16,
+                    fontWeight: 700,
+                    color: "var(--text)",
+                  }}
+                >
+                  Pecahan &amp; Desimal Dasar
+                </div>
+              </div>
+              <span className="t-tag success" style={{ borderRadius: 999, padding: "4px 12px" }}>
+                Published · 86% Rata-rata
+              </span>
+            </div>
+
+            {/* Child Night-Sky Mini Preview */}
+            <div
+              style={{
+                background: "var(--sky-bg)",
+                borderRadius: 18,
+                padding: 16,
+                color: "#fff",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginBottom: 10,
+                }}
+              >
+                <span>Layar Anak · Soal 3 dari 5</span>
+                <span
+                  style={{
+                    background: "var(--success-soft)",
+                    color: "var(--success-ink)",
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 700,
+                  }}
+                >
+                  Tersimpan
+                </span>
+              </div>
+
+              {/* Mini Progress Bar */}
+              <div
+                style={{
+                  height: 6,
+                  borderRadius: 999,
+                  background: "var(--sky-tile)",
+                  overflow: "hidden",
+                  marginBottom: 14,
+                }}
+              >
+                <div style={{ width: "60%", height: "100%", background: "var(--accent)" }} />
+              </div>
+
+              {/* High-Contrast White Reading Card */}
+              <div
+                style={{
+                  background: "#fff",
+                  color: "var(--text)",
+                  borderRadius: 14,
+                  padding: 14,
+                }}
+              >
+                <div
+                  style={{
+                    fontFamily: "var(--font-display)",
+                    fontSize: 14,
+                    fontWeight: 700,
+                    marginBottom: 10,
+                    lineHeight: 1.4,
+                  }}
+                >
+                  Hasil dari 1/2 + 1/4 adalah...
+                </div>
+
+                {/* Fraction Visual Bar */}
+                <div
+                  style={{
+                    display: "flex",
+                    gap: 4,
+                    padding: 8,
+                    borderRadius: 10,
+                    background: "var(--bg)",
+                    justifyContent: "center",
+                    marginBottom: 10,
+                  }}
+                  aria-hidden="true"
+                >
+                  <div style={{ width: 92, height: 22, borderRadius: 6, background: "var(--primary)" }} />
+                  <div style={{ width: 46, height: 22, borderRadius: 6, background: "var(--accent)" }} />
+                  <div style={{ width: 46, height: 22, borderRadius: 6, background: "var(--border)" }} />
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                  <div
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: 10,
+                      border: "1px solid var(--border)",
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: "var(--text-soft)",
+                    }}
+                  >
+                    A. 2/6
+                  </div>
+                  <div
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: 10,
+                      border: "2px solid var(--primary)",
+                      background: "var(--primary-soft)",
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: "var(--primary-ink)",
+                    }}
+                  >
+                    B. 3/4
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Stats Strip */}
+        <section
+          style={{
+            background: "var(--card)",
+            border: "1px solid var(--border-soft)",
+            borderRadius: 20,
+            padding: "20px 24px",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+            gap: 16,
+            textAlign: "center",
+            marginBottom: 44,
+            boxShadow: "var(--shadow-xs)",
+          }}
+        >
+          {[
+            { num: "5 Menit", label: "Susun & publish kuis" },
+            { num: "QR & Link", label: "Sekali klik ke anak" },
+            { num: "Otomatis", label: "Auto-grade PG + pembahasan" },
+            { num: "100%", label: "Gratis & ramah keluarga" },
+          ].map((s) => (
+            <div key={s.label}>
+              <div
+                style={{
+                  fontFamily: "var(--font-display)",
+                  fontSize: 22,
+                  fontWeight: 700,
+                  color: "var(--primary)",
+                }}
+              >
+                {s.num}
+              </div>
+              <div className="t-soft" style={{ marginTop: 2 }}>
+                {s.label}
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {/* 3-Column Feature Bento */}
+        <section id="fitur" style={{ marginBottom: 48 }}>
+          <div style={{ textAlign: "center", maxWidth: 560, margin: "0 auto 28px" }}>
+            <h2 className="h-title" style={{ marginBottom: 8 }}>
+              Dirancang khusus untuk belajar di rumah
+            </h2>
+            <p className="t-muted">
+              Bukan sistem sekolah yang rumit — semua alat yang orang tua butuhkan
+              untuk mendampingi latihan anak sehari-hari.
+            </p>
+          </div>
+
+          <div className="landing-bento-3">
             {features.map((f) => {
               const Icon = f.icon;
               return (
@@ -221,121 +452,97 @@ export default function HomePage() {
                   key={f.title}
                   className="card"
                   style={{
-                    padding: 20,
+                    padding: 24,
+                    border: "1px solid var(--border-soft)",
+                    borderRadius: 20,
                     display: "flex",
-                    alignItems: "flex-start",
+                    flexDirection: "column",
                     gap: 14,
-                    flexDirection: "row",
                   }}
                 >
                   <div
                     style={{
                       width: 48,
                       height: 48,
-                      borderRadius: 12,
+                      borderRadius: 14,
                       background: f.bg,
                       color: f.color,
                       display: "flex",
                       alignItems: "center",
                       justifyContent: "center",
-                      flexShrink: 0,
                     }}
                   >
                     <Icon size={22} />
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>
-                      {f.title}
-                    </div>
-                    <div style={{ fontSize: 13, color: "var(--text-soft)", lineHeight: 1.5 }}>
-                      {f.desc}
-                    </div>
-                  </div>
+                  <h3
+                    style={{
+                      fontFamily: "var(--font-display)",
+                      fontSize: 17,
+                      fontWeight: 700,
+                      margin: 0,
+                      color: "var(--text)",
+                    }}
+                  >
+                    {f.title}
+                  </h3>
+                  <p className="t-muted" style={{ margin: 0, fontSize: 14 }}>
+                    {f.desc}
+                  </p>
                 </div>
               );
             })}
           </div>
         </section>
 
-        {/* Stats strip */}
-        <section
-          style={{
-            background: "var(--card)",
-            borderRadius: "var(--radius-lg)",
-            padding: 24,
-            boxShadow: "var(--shadow-sm)",
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-            gap: 16,
-            textAlign: "center",
-            marginBottom: 20,
-          }}
-        >
-          {[
-            { num: "5 menit", label: "Bikin kuis" },
-            { num: "1 klik", label: "Share ke anak" },
-            { num: "Real-time", label: "Lihat hasil" },
-            { num: "100%", label: "Gratis" },
-          ].map((s) => (
-            <div key={s.label}>
-              <div style={{ fontSize: 22, fontWeight: 800, color: "var(--primary-dark)" }}>
-                {s.num}
-              </div>
-              <div className="t-soft">{s.label}</div>
-            </div>
-          ))}
-        </section>
-
-        {/* How it works */}
-        <section className="landing-section">
-          <h2 className="h-section" style={{ textAlign: "center", fontSize: 20, marginBottom: 24 }}>
-            Cara pakai (4 langkah)
-          </h2>
+        {/* 4-Step Journey */}
+        <section id="cara-pakai" style={{ marginBottom: 48 }}>
+          <div style={{ textAlign: "center", maxWidth: 520, margin: "0 auto 24px" }}>
+            <h2 className="h-title" style={{ marginBottom: 8 }}>
+              Mulai dalam 4 langkah mudah
+            </h2>
+            <p className="t-muted">
+              Dari membuat soal sampai membaca catatan semangat, semuanya mengalir
+              tanpa hambatan.
+            </p>
+          </div>
           <div className="landing-steps">
-            {[
-              /* Was "Masuk / Pakai akun Google, langsung jadi". Sign-in is back
-                 to email + password with a confirm field, so the first step of
-                 the journey is registering again. */
-              { num: 1, icon: IconList, title: "Daftar", desc: "Cuma email + password, 30 detik" },
-              { num: 2, icon: IconPenTool, title: "Bikin kuis", desc: "Pilih PG atau essay" },
-              { num: 3, icon: IconSend, title: "Share link", desc: "Kirim via WhatsApp" },
-              { num: 4, icon: IconChart, title: "Lihat hasil", desc: "Auto-grade + review" },
-            ].map((step) => (
-              <div key={step.num} className="card landing-step">
-                <div className="landing-step__num">{step.num}</div>
-                {/* The 44px icon was dropped on phones: at 2x2 it left no room
-                    for the title, and the numbered circle already carries the
-                    "step" meaning. Restored at the tablet breakpoint.
-
-                    `display` is set by the class, NOT inline, an inline
-                    display:flex would beat the stylesheet's display:none and
-                    the icon would never hide. */}
+            {steps.map((step) => (
+              <div
+                key={step.num}
+                className="card landing-step"
+                style={{
+                  border: "1px solid var(--border-soft)",
+                  borderRadius: 18,
+                  padding: 20,
+                }}
+              >
                 <div
                   style={{
+                    display: "flex",
                     alignItems: "center",
-                    justifyContent: "center",
-                    width: 44,
-                    height: 44,
-                    borderRadius: 12,
-                    background: "var(--primary-soft)",
-                    color: "var(--primary-ink)",
-                    marginBottom: 10,
+                    justifyContent: "space-between",
+                    marginBottom: 12,
                   }}
-                  className="landing-step__icon"
                 >
-                  <step.icon size={22} />
+                  <div className="landing-step__num" style={{ marginBottom: 0 }}>
+                    {step.num}
+                  </div>
+                  <span style={{ color: "var(--primary)", opacity: 0.85 }} aria-hidden="true">
+                    <step.icon size={20} />
+                  </span>
                 </div>
                 <div
                   style={{
                     fontFamily: "var(--font-display)",
                     fontWeight: 700,
-                    marginBottom: 4,
+                    marginBottom: 6,
                     fontSize: 15,
+                    color: "var(--text)",
                   }}
                 >
                   {step.title}
                 </div>
-                <div className="t-muted" style={{ fontSize: 12, lineHeight: 1.5 }}>
+                <div className="t-muted" style={{ fontSize: 13, lineHeight: 1.55 }}>
                   {step.desc}
                 </div>
               </div>
@@ -343,59 +550,83 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Pre-prod banner (dev only) */}
+        {/* Dev notice */}
         {isDev && (
-          <div
-            className="card-soft"
-            style={{ marginTop: 24, fontSize: 13 }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                gap: 10,
-              }}
-            >
+          <div className="card-soft" style={{ marginBottom: 24, fontSize: 13 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
               <span style={{ color: "var(--accent-ink)", flexShrink: 0, marginTop: 2 }}>
                 <IconFlask size={16} />
               </span>
               <div>
-                <strong style={{ color: "var(--text)" }}>Mode pengembangan</strong>,{" "}
-                Isi halaman ini memakai data contoh, bukan akun asli. Jalankan{" "}
-                <code>npm run db:seed</code> untuk mengisi ulang.
+                <strong style={{ color: "var(--text)" }}>Mode pengembangan:</strong>{" "}
+                Jalankan <code>npm run db:seed</code> untuk mengisi data kuis &amp;
+                hasil contoh.
               </div>
             </div>
           </div>
         )}
 
-        {/* Final CTA */}
+        {/* Solid Deep Navy Final CTA */}
         <section
           style={{
-            background: "linear-gradient(135deg, var(--primary), var(--primary-dark))",
-            borderRadius: "var(--radius-lg)",
-            padding: "32px 24px",
+            background: "var(--brand-navy)",
+            borderRadius: 24,
+            padding: "40px 24px",
             textAlign: "center",
-            color: "#fff",
-            marginTop: 24,
-            marginBottom: 16,
-            boxShadow: "0 12px 32px rgba(27, 54, 99, 0.22)",
+            color: "#ffffff",
+            boxShadow: "var(--shadow-lg)",
           }}
         >
-          <h2 style={{ color: "#fff", fontSize: 24, fontWeight: 700, marginBottom: 8 }}>
-            Siap bikin kuis pertama?
+          <h2
+            style={{
+              fontFamily: "var(--font-display)",
+              color: "#ffffff",
+              fontSize: "clamp(22px, 4vw, 28px)",
+              fontWeight: 700,
+              margin: "0 0 8px",
+            }}
+          >
+            Siap menemani latihan belajar anak hari ini?
           </h2>
-          <p style={{ opacity: 0.9, marginBottom: 20 }}>
-            Gratis, tanpa install, tanpa setup ribet.
+          <p style={{ color: "var(--sky-muted)", margin: "0 auto 24px", maxWidth: 460 }}>
+            Gratis selamanya, tanpa install aplikasi, dan anak bisa langsung
+            mengerjakan dari HP atau tablet.
           </p>
           <Link
             href="/signup"
             className="btn btn-accent"
-            style={{ maxWidth: 280, margin: "0 auto" }}
+            style={{ maxWidth: 280, margin: "0 auto", minHeight: 50 }}
           >
-            Mulai Sekarang, Gratis
+            Buat Kuis Pertama Gratis
+            <IconArrowRight size={16} />
           </Link>
         </section>
-      </div>
-    </>
+
+        <footer
+          className="t-soft"
+          style={{
+            marginTop: 32,
+            paddingTop: 20,
+            borderTop: "1px solid var(--border-soft)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: 12,
+            fontSize: 12,
+          }}
+        >
+          <span>EaLearn · Ruang belajar hangat untuk orang tua &amp; anak Indonesia</span>
+          <div style={{ display: "flex", gap: 20 }}>
+            <Link href="/privasi" className="text-link" style={{ fontSize: 12 }}>
+              Kebijakan Privasi
+            </Link>
+            <Link href="/syarat" className="text-link" style={{ fontSize: 12 }}>
+              Syarat &amp; Ketentuan
+            </Link>
+          </div>
+        </footer>
+      </main>
+    </div>
   );
 }

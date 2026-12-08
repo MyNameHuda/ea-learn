@@ -17,7 +17,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useToast } from "@/components/Toast";
-import { IconAlertTriangle } from "@/components/Icon";
+import { IconAlertTriangle, IconCheck, IconEye, IconEyeOff } from "@/components/Icon";
 import { ContactSupport } from "@/components/ContactSupport";
 
 type Mode = "login" | "signup";
@@ -40,9 +40,11 @@ const MIN_PASSWORD = 8;
 export function AuthForm({
   mode,
   initialEmail = "",
+  notice,
 }: {
   mode: Mode;
   initialEmail?: string;
+  notice?: string | null;
 }) {
   const isSignup = mode === "signup";
   const router = useRouter();
@@ -54,6 +56,7 @@ export function AuthForm({
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPw, setShowPw] = useState<Record<string, boolean>>({});
   // Off by default. A parent on a borrowed or shared device is the case that
   // matters here, and an unticked box is the safe thing to hand them.
   const [rememberMe, setRememberMe] = useState(false);
@@ -191,19 +194,59 @@ export function AuthForm({
       >
         {label}
       </label>
-      <input
-        id={`af-${key}`}
-        type={type}
-        className="form-control"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        autoComplete={autoComplete}
-        autoCapitalize={type === "email" ? "none" : undefined}
-        spellCheck={false}
-        aria-invalid={Boolean(errors[key])}
-        aria-describedby={errors[key] ? `af-${key}-err` : undefined}
-        style={errors[key] ? { borderColor: "var(--danger)" } : undefined}
-      />
+      {type === "password" ? (
+        <div style={{ position: "relative" }}>
+          <input
+            id={`af-${key}`}
+            type={showPw[key] ? "text" : "password"}
+            className="form-control"
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            autoComplete={autoComplete}
+            spellCheck={false}
+            aria-invalid={Boolean(errors[key])}
+            aria-describedby={errors[key] ? `af-${key}-err` : undefined}
+            style={{
+              paddingRight: 44,
+              ...(errors[key] ? { borderColor: "var(--danger)" } : {}),
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPw((v) => ({ ...v, [key]: !v[key] }))}
+            aria-label={showPw[key] ? `Sembunyikan ${label.toLowerCase()}` : `Tampilkan ${label.toLowerCase()}`}
+            style={{
+              position: "absolute",
+              right: 4,
+              top: "50%",
+              transform: "translateY(-50%)",
+              width: 36,
+              height: 36,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "var(--text-muted)",
+              borderRadius: 8,
+            }}
+          >
+            {showPw[key] ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+          </button>
+        </div>
+      ) : (
+        <input
+          id={`af-${key}`}
+          type={type}
+          className="form-control"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          autoComplete={autoComplete}
+          autoCapitalize={type === "email" ? "none" : undefined}
+          spellCheck={false}
+          aria-invalid={Boolean(errors[key])}
+          aria-describedby={errors[key] ? `af-${key}-err` : undefined}
+          style={errors[key] ? { borderColor: "var(--danger)" } : undefined}
+        />
+      )}
       {errors[key] && (
         <div
           id={`af-${key}-err`}
@@ -218,6 +261,22 @@ export function AuthForm({
 
   return (
     <form onSubmit={submit} noValidate>
+      {notice && (
+        <div className="alert alert-success" style={{ marginBottom: 16 }} role="status">
+          <span
+            style={{
+              display: "flex",
+              flexShrink: 0,
+              marginTop: 1,
+              color: "var(--success-ink)",
+            }}
+          >
+            <IconCheck size={16} />
+          </span>
+          <div>{notice}</div>
+        </div>
+      )}
+
       {isSignup &&
         field("Nama", displayName, setDisplayName, "displayName", "text", "name")}
 
@@ -325,6 +384,23 @@ export function AuthForm({
       >
         {saving ? "Memproses..." : isSignup ? "Buat Akun" : "Masuk"}
       </button>
+
+      {isSignup && (
+        <p
+          className="t-soft"
+          style={{ marginTop: 12, fontSize: 11, textAlign: "center", lineHeight: 1.6 }}
+        >
+          Dengan mendaftar, kamu menyetujui{" "}
+          <Link href="/syarat" className="text-link" style={{ fontSize: 11 }}>
+            Syarat &amp; Ketentuan
+          </Link>{" "}
+          dan{" "}
+          <Link href="/privasi" className="text-link" style={{ fontSize: 11 }}>
+            Kebijakan Privasi
+          </Link>
+          .
+        </p>
+      )}
 
       <p
         className="t-soft"

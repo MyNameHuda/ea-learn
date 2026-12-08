@@ -3,8 +3,7 @@ import { IconArrowLeft } from "@/components/Icon";
 
 /**
  * Shared chrome for the /profile/* sub-pages (Notifikasi, Akun, Privasi).
- * Every one of them is "one screen inside Profil", so they all get the same
- * back-to-profile header instead of each hand-rolling one.
+ * Uses the v6 sticky toolbar header and centered card canvas.
  */
 export function SettingsShell({
   title,
@@ -16,33 +15,73 @@ export function SettingsShell({
   children: React.ReactNode;
 }) {
   return (
-    <>
-      <div className="bg-aurora bg-aurora-dashboard" aria-hidden="true" />
-      <div
-        className="shell-mobile-full"
-        style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
-      >
-        <header className="page-header">
-          <Link href="/profile" className="back" aria-label="Kembali ke profil">
-            <IconArrowLeft size={20} />
-          </Link>
-          <h1 style={{ fontSize: 14 }}>{title}</h1>
-          <div style={{ width: 36 }} />
-        </header>
-
-        <main
-          className="animate-fade-in"
-          style={{ flex: 1, padding: "20px 16px 40px" }}
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexDirection: "column",
+        background: "var(--bg)",
+      }}
+    >
+      <header className="editor-toolbar">
+        <Link
+          href="/profile"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 8,
+            fontWeight: 700,
+            fontSize: 14,
+            color: "var(--text)",
+            padding: "8px 10px",
+            borderRadius: 10,
+          }}
+          aria-label="Kembali ke profil"
         >
-          {subtitle && (
-            <p className="t-muted" style={{ marginBottom: 20, fontSize: 13, lineHeight: 1.6 }}>
-              {subtitle}
-            </p>
-          )}
-          {children}
-        </main>
-      </div>
-    </>
+          <IconArrowLeft size={18} />
+          <span>Profil</span>
+        </Link>
+        <h1
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 16,
+            fontWeight: 700,
+            color: "var(--text)",
+            margin: 0,
+            textAlign: "center",
+            flex: 1,
+          }}
+        >
+          {title}
+        </h1>
+        <div style={{ width: 72 }} />
+      </header>
+
+      <main
+        className="animate-fade-in"
+        style={{
+          flex: 1,
+          width: "100%",
+          maxWidth: 680,
+          margin: "0 auto",
+          padding: "24px 16px 48px",
+        }}
+      >
+        {subtitle && (
+          <p
+            style={{
+              marginBottom: 20,
+              fontSize: 14,
+              lineHeight: 1.6,
+              color: "var(--text-soft)",
+            }}
+          >
+            {subtitle}
+          </p>
+        )}
+        {children}
+      </main>
+    </div>
   );
 }
 
@@ -53,47 +92,98 @@ export function ToggleRow({
   checked,
   onChange,
   disabled,
+  comingSoon = false,
+  highlightActive = false,
 }: {
   title: string;
   desc: string;
   checked: boolean;
   onChange: (next: boolean) => void;
   disabled?: boolean;
+  comingSoon?: boolean;
+  highlightActive?: boolean;
 }) {
+  const isDisabled = Boolean(disabled || comingSoon);
+  const isActive = !comingSoon && checked;
   return (
     <label
       style={{
-        padding: 14,
+        padding: "16px 18px",
         display: "flex",
         alignItems: "center",
-        gap: 12,
-        cursor: disabled ? "not-allowed" : "pointer",
-        opacity: disabled ? 0.55 : 1,
+        gap: 14,
+        cursor: isDisabled ? "not-allowed" : "pointer",
+        opacity: isDisabled ? 0.65 : 1,
+        background:
+          highlightActive && isActive ? "var(--success-soft)" : "transparent",
+        transition: "background-color 0.2s ease",
       }}
     >
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 600, fontSize: 14 }}>{title}</div>
-        <div className="t-soft" style={{ fontSize: 12, marginTop: 2 }}>
+        <div
+          style={{
+            fontWeight: 700,
+            fontSize: 14,
+            color: "var(--text)",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          <span>{title}</span>
+          {comingSoon && (
+            <span
+              className="t-tag accent"
+              style={{ fontSize: 10, fontWeight: 700 }}
+            >
+              Segera hadir
+            </span>
+          )}
+          {!comingSoon && highlightActive && (
+            <span
+              className={`t-tag ${isActive ? "success" : ""}`}
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                background: isActive ? "#ffffff" : "var(--bg-soft)",
+                color: isActive ? "var(--success-ink)" : "var(--text-muted)",
+              }}
+            >
+              {isActive ? "Aktif" : "Nonaktif"}
+            </span>
+          )}
+        </div>
+        <div
+          style={{
+            fontSize: 13,
+            marginTop: 4,
+            lineHeight: 1.5,
+            color: "var(--text-soft)",
+          }}
+        >
           {desc}
         </div>
       </div>
       <button
         type="button"
         role="switch"
-        aria-checked={checked}
-        aria-label={title}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
+        aria-checked={isActive}
+        aria-label={comingSoon ? `${title} (segera hadir)` : title}
+        disabled={isDisabled}
+        onClick={() => {
+          if (!isDisabled) onChange(!checked);
+        }}
         style={{
-          width: 50,
+          width: 52,
           height: 30,
           borderRadius: 999,
           flexShrink: 0,
           position: "relative",
           border: "none",
-          background: checked ? "var(--primary)" : "var(--border)",
+          background: isActive ? "var(--success)" : "var(--border)",
           transition: "background-color 0.2s ease",
-          cursor: disabled ? "not-allowed" : "pointer",
+          cursor: isDisabled ? "not-allowed" : "pointer",
           padding: 0,
         }}
       >
@@ -101,7 +191,7 @@ export function ToggleRow({
           style={{
             position: "absolute",
             top: 3,
-            left: checked ? 23 : 3,
+            left: isActive ? 25 : 3,
             width: 24,
             height: 24,
             borderRadius: "50%",
@@ -119,23 +209,52 @@ export function ToggleRow({
 export function SettingsCard({
   title,
   desc,
+  activeBorder = false,
   children,
 }: {
   title: string;
   desc?: string;
+  activeBorder?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <section style={{ marginBottom: 20 }}>
-      {title && <h3 className="h-section" style={{ marginBottom: 8 }}>{title}</h3>}
+    <section style={{ marginBottom: 22 }}>
+      {title && (
+        <h3
+          style={{
+            fontFamily: "var(--font-display)",
+            fontSize: 14,
+            fontWeight: 700,
+            color: "var(--text)",
+            marginBottom: 6,
+          }}
+        >
+          {title}
+        </h3>
+      )}
       {desc && (
-        <p className="t-soft" style={{ fontSize: 12, marginBottom: 12, lineHeight: 1.6 }}>
+        <p
+          style={{
+            fontSize: 13,
+            marginBottom: 12,
+            lineHeight: 1.6,
+            color: "var(--text-soft)",
+          }}
+        >
           {desc}
         </p>
       )}
       <div
-        className="card"
-        style={{ padding: 0, overflow: "hidden" }}
+        style={{
+          background: "var(--card)",
+          border: activeBorder
+            ? "1.5px solid var(--success)"
+            : "1px solid var(--border-soft)",
+          borderRadius: 16,
+          overflow: "hidden",
+          boxShadow: "var(--shadow-sm)",
+          transition: "border-color 0.2s ease",
+        }}
       >
         {children}
       </div>

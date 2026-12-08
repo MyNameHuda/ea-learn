@@ -1,21 +1,20 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getUserById, getUserSettings } from "@/lib/queries/data";
+import { getUserSettings } from "@/lib/queries/data";
 import { SettingsShell } from "@/components/SettingsShell";
 import { PreferenceSettings } from "@/components/PreferenceSettings";
 
 export default async function PrivasiPage() {
   const session = await auth();
-  if (!session?.user) redirect("/login");
-  const user = await getUserById(session.user.id);
-  if (!user) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
-  const settings = await getUserSettings(user.id);
+  const settings = await getUserSettings(session.user.id);
 
   return (
     <SettingsShell
       title="Privasi & Data"
-      subtitle="Atur data yang dikumpulkan, dan apa yang terlihat oleh siapa lewat link kuis."
+      subtitle="Atur apa yang terlihat di link kuis dan pelajari bagaimana EaLearn melindungi datamu."
     >
       <PreferenceSettings initial={settings} mode="privacy" />
 
@@ -32,17 +31,28 @@ export default async function PrivasiPage() {
         >
           <li>Email dan nama tampilan akun orang tua.</li>
           <li>
-            Kuis yang kamu buat, lengkap dengan soal dan jawabannya.
+            Kuis yang kamu buat, lengkap dengan soal, gambar soal, dan kunci jawabannya.
           </li>
           <li>
-            Nama yang diketik anak sendiri, skor, dan waktu pengerjaan setiap
-            attempt.
+            Nama yang diketik anak sendiri, skor, komentar review, dan waktu pengerjaan setiap attempt.
           </li>
         </ul>
         <p className="t-soft" style={{ fontSize: 12, marginTop: 10, lineHeight: 1.6 }}>
-          Data anak tidak pernah dibagikan ke pihak lain, dan tidak ikut
-          terkirim ke kanal notifikasi yang kamu matikan di halaman Notifikasi.
+          Data anak tidak pernah dibagikan ke pihak ketiga. Kamu dapat menghapus
+          akun beserta seluruh kuis dan hasil kapan saja melalui halaman{" "}
+          <Link href="/profile/akun" className="text-link" style={{ fontSize: 12 }}>
+            Akun &amp; Keamanan
+          </Link>
+          .
         </p>
+        <div style={{ display: "flex", gap: 16, marginTop: 12, flexWrap: "wrap" }}>
+          <Link href="/privasi" className="text-link" style={{ fontSize: 12 }}>
+            Baca Kebijakan Privasi
+          </Link>
+          <Link href="/syarat" className="text-link" style={{ fontSize: 12 }}>
+            Syarat &amp; Ketentuan
+          </Link>
+        </div>
       </div>
     </SettingsShell>
   );

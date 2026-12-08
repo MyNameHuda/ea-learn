@@ -62,11 +62,14 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Content-Security-Policy", value: csp },
-          // The service worker must be allowed to control the whole origin,
-          // and the app ships no inline event handlers that this would break.
-          // (Permissions-Policy is left at the browser default on purpose: a
-          // wrong list here silently disables camera or clipboard for the
-          // whole app, which is worse than not setting it.)
+          ...(!isDev
+            ? [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=63072000; includeSubDomains; preload",
+                },
+              ]
+            : []),
           {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",

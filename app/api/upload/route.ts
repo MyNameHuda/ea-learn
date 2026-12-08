@@ -22,27 +22,17 @@
 // loses every file in production. Cloudinary is the store; the local disk stays
 // only as a development convenience, and production refuses to use it.
 import { NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { auth } from "@/lib/auth";
+import { cloudinaryConfigured, uploadToCloudinary } from "@/lib/cloudinary";
 import { hit, KEYS, LIMITS } from "@/lib/rate-limit";
 
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+const MULTIPART_OVERHEAD = 64 * 1024; // Allow small multipart boundary/header overhead on Content-Length pre-check
 const UPLOAD_DIR = path.join(process.cwd(), "public", "uploads", "questions");
 const FOLDER = "ealearn/questions";
-
-/**
- * Cloudinary is used when all three credentials are present, which is what
- * happens in production. Without them, local development, the route falls
- * back to the filesystem.
- */
-function cloudinaryConfigured(): boolean {
-  return Boolean(
-    process.env.CLOUDINARY_CLOUD_NAME &&
-      process.env.CLOUDINARY_API_KEY &&
-      process.env.CLOUDINARY_API_SECRET,
-  );
-}
 
 /** Extensions we are willing to emit, keyed by the signature we detected. */
 const SIGNATURES: { ext: string; mime: string; test: (b: Buffer) => boolean }[] = [
@@ -90,9 +80,9 @@ export async function POST(req: Request) {
     );
   }
 
-  // Reject on the claim before reading anything.
+  // Reject on the claim before reading anything (allowing multipart framing overhead).
   const declared = Number(req.headers.get("content-length") ?? "0");
-  if (declared > MAX_BYTES) {
+  if (declared > MAX_BYTES + MULTIPART_OVERHEAD) {
     return NextResponse.json(
       { error: `Gambar maksimal ${MAX_BYTES / 1024 / 1024} MB.` },
       { status: 413 },
@@ -136,20 +126,28 @@ export async function POST(req: Request) {
     );
   }
 
-  // Random name, correct extension. The original filename is discarded
+  // Random CSPRNG name, correct extension. The original filename is discarded
   // entirely, it is the one piece of this input with no safe interpretation.
-  const name = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}.${kind.ext}`;
+  const name = `${Date.now().toString(36)}-${randomBytes(8).toString("hex")}.${kind.ext}`;
 
   if (cloudinaryConfigured()) {
-    const { uploadToCloudinary } = await import("@/lib/cloudinary");
-    const url = await uploadToCloudinary(buf, {
-      filename: name,
-      contentType: kind.mime,
-    });
-    return NextResponse.json(
-      { url, mime: kind.mime, bytes: buf.byteLength, storage: "cloudinary" },
-      { status: 201 },
-    );
+    try {
+      const url = await uploadToCloudinary(buf, {
+        filename: name,
+        contentType: kind.mime,
+        folder: FOLDER,
+      });
+      return NextResponse.json(
+        { url, mime: kind.mime, bytes: buf.byteLength, storage: "cloudinary" },
+        { status: 201 },
+      );
+    } catch (err) {
+      console.error("[upload] cloudinary error:", err);
+      return NextResponse.json(
+        { error: "Gagal mengunggah gambar ke server penyimpanan. Coba lagi." },
+        { status: 502 },
+      );
+    }
   }
 
   // In production this is not a fallback, it is a data-loss bug: the Vercel

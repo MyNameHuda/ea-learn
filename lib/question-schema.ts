@@ -89,12 +89,20 @@ const imageUrl = z
   .or(z.literal("").transform(() => null))
   .or(z.null());
 
+const explanation = z
+  .string()
+  .max(1000, "Pembahasan maksimal 1000 karakter")
+  .optional()
+  .or(z.literal("").transform(() => null))
+  .or(z.null());
+
 export const pgSchema = z.object({
   type: z.literal("multiple_choice"),
   prompt: z.string().max(500),
   options: z.array(z.string().max(200)).min(2).max(6),
   correctAnswer,
   imageUrl,
+  explanation,
   points: z.number().int().min(1).max(100).default(10),
 });
 
@@ -104,7 +112,8 @@ export const essaySchema = z.object({
   keywords: z.array(z.string().max(50)).min(1).max(10),
   keywordWeights: z.array(z.number().int().min(1).max(5)).min(1).max(10),
   imageUrl,
-  points: z.number().int().min(1).max(20).default(20),
+  explanation,
+  points: z.number().int().min(1).max(100).default(20),
 });
 
 export const questionSchema = z.discriminatedUnion("type", [pgSchema, essaySchema]);

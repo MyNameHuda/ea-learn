@@ -1,21 +1,19 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getUserById, getUserSettings } from "@/lib/queries/data";
+import { getUserSettings } from "@/lib/queries/data";
 import { SettingsShell } from "@/components/SettingsShell";
 import { PreferenceSettings } from "@/components/PreferenceSettings";
 
 export default async function NotifikasiPage() {
   const session = await auth();
-  if (!session?.user) redirect("/login");
-  const user = await getUserById(session.user.id);
-  if (!user) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
-  const settings = await getUserSettings(user.id);
+  const settings = await getUserSettings(session.user.id);
 
   return (
     <SettingsShell
       title="Notifikasi"
-      subtitle={`EaLearn mengabari ${user.displayName.split(" ")[0]} lewat kanal yang kamu pilih di bawah.`}
+      subtitle="Daftar kanal notifikasi yang sedang disiapkan untuk pembaruan berikutnya."
     >
       <PreferenceSettings initial={settings} mode="notification" />
     </SettingsShell>

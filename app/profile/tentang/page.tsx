@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { getUserById } from "@/lib/queries/data";
 import { SettingsShell } from "@/components/SettingsShell";
 import { IconHeart, IconShield, IconZap, IconUser } from "@/components/Icon";
 
@@ -27,15 +26,13 @@ const POINTS = [
   {
     icon: IconHeart,
     title: "Dibuat untuk orang tua",
-    desc: "Agak ramah dibaca, tombolnya besar, dan Bahasa Indonesianya lugas.",
+    desc: "Nyaman dibaca, tombolnya besar, dan Bahasa Indonesianya lugas.",
   },
 ];
 
 export default async function TentangPage() {
   const session = await auth();
-  if (!session?.user) redirect("/login");
-  const user = await getUserById(session.user.id);
-  if (!user) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
   return (
     <SettingsShell title="Tentang">

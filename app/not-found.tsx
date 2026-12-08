@@ -31,13 +31,13 @@ export default function NotFound() {
           Halaman tidak ditemukan
         </h1>
         <p className="t-muted" style={{ marginBottom: 24, maxWidth: 320 }}>
-          Link yang kamu buka mungkin sudah dihapus, dipindah, atau tidak pernah ada.
+          Link yang kamu buka mungkin belum dipublish, sudah dihapus, atau salah alamat.
         </p>
-        <Link href="/dashboard" className="btn btn-primary" style={{ maxWidth: 320 }}>
-          Kembali ke Dashboard
+        <Link href="/" className="btn btn-primary" style={{ maxWidth: 320 }}>
+          Kembali ke Beranda
         </Link>
-        <Link href="/" className="btn btn-ghost" style={{ maxWidth: 320, marginTop: 8 }}>
-          ke Beranda
+        <Link href="/dashboard" className="btn btn-ghost" style={{ maxWidth: 320, marginTop: 8 }}>
+          Dashboard Orang Tua
         </Link>
       </main>
     </MobileFrame>

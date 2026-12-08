@@ -1,79 +1,76 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
-import { getUserById } from "@/lib/queries/data";
 import { IconArrowLeft } from "@/components/Icon";
 import { NewQuizForm } from "@/components/NewQuizForm";
 
+export const metadata: Metadata = {
+  title: "Buat Kuis Baru",
+};
+
 export default async function NewQuizPage() {
   const session = await auth();
-  if (!session?.user) redirect("/login");
-  const user = await getUserById(session.user.id);
-  if (!user) redirect("/login");
+  if (!session?.user?.id) redirect("/login");
 
   return (
-    <>
-      <div className="bg-aurora bg-aurora-dashboard" aria-hidden="true" />
-      <div
-        className="shell-mobile-full"
-        style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
-      >
-        <header className="page-header">
-          <Link href="/dashboard" className="back" aria-label="Kembali">
-            <IconArrowLeft size={20} />
-          </Link>
-          <h1>Kuis Baru</h1>
-          <div style={{ width: 44 }} />
-        </header>
-
-        <main
-          className="animate-fade-in"
-          style={{ flex: 1, padding: "20px 16px 32px" }}
+    <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", flexDirection: "column" }}>
+      <header className="editor-toolbar">
+        <Link
+          href="/dashboard"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 14,
+            fontWeight: 600,
+            color: "var(--primary)",
+          }}
         >
-          {/*
-            Roadmap, not a wizard. These were four hardcoded dots and four
-            labels with no state and no handlers, which read as four clickable
-            steps. Only step 1 lives on this page; Soal, Publish and Share
-            happen on /quiz/[id]/edit, the publish toggle, and
-            /quiz/[id]/share respectively. Now it says so.
-          */}
-          <ol
-            className="wizard-progress"
-            style={{ padding: 0, marginBottom: 8, listStyle: "none" }}
-          >
-            <li className="step-dot active" style={{ width: 56 }} />
-            <li className="step-dot" style={{ width: 56 }} />
-            <li className="step-dot" style={{ width: 56 }} />
-            <li className="step-dot" style={{ width: 56 }} />
-          </ol>
-          <p
-            className="t-soft"
-            style={{ textAlign: "center", marginBottom: 24 }}
-          >
-            Langkah 1 dari 4 &middot; Info kuis. Tambah soal, publish, dan
-            share dilakukan di layar berikutnya.
+          <IconArrowLeft size={16} />
+          Kembali
+        </Link>
+        <span
+          style={{
+            background: "var(--primary-soft)",
+            color: "var(--primary)",
+            padding: "4px 12px",
+            borderRadius: 999,
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          Langkah 1 dari 2
+        </span>
+      </header>
+
+      <main
+        className="animate-fade-in"
+        style={{
+          flex: 1,
+          width: "100%",
+          maxWidth: 640,
+          margin: "0 auto",
+          padding: "24px 16px 48px",
+        }}
+      >
+        <div style={{ marginBottom: 20 }}>
+          <h1 className="h-title" style={{ marginBottom: 4 }}>
+            Buat Kuis Baru
+          </h1>
+          <p className="t-muted" style={{ margin: 0, fontSize: 14 }}>
+            Isi info dasar dulu, lalu tambah soal pilihan ganda atau essay di layar berikutnya.
           </p>
+        </div>
 
-          <div style={{ marginBottom: 24 }}>
-            <h2 className="h-title" style={{ marginBottom: 6 }}>
-              Mulai dari info dasar
-            </h2>
-            <p className="t-muted">
-              Isi detail kuis. Bisa diedit lagi nanti.
-            </p>
-          </div>
+        <NewQuizForm />
 
-          <NewQuizForm />
-
-          <Link
-            href="/dashboard"
-            className="btn btn-ghost btn-block"
-            style={{ marginTop: 8 }}
-          >
+        <div style={{ textAlign: "center", marginTop: 12 }}>
+          <Link href="/dashboard" className="btn btn-ghost btn-sm" style={{ width: "auto" }}>
             Batal
           </Link>
-        </main>
-      </div>
-    </>
+        </div>
+      </main>
+    </div>
   );
 }

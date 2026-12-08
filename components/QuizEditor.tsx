@@ -5,12 +5,18 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useToast } from "@/components/Toast";
 import {
-  IconPlus,
-  IconX,
-  IconCheck,
+  IconArrowDown,
   IconArrowLeft,
+  IconArrowUp,
+  IconCheck,
   IconClipboard,
+  IconCopy,
+  IconExternalLink,
   IconPenTool,
+  IconPlus,
+  IconSliders,
+  IconTrash,
+  IconX,
 } from "@/components/Icon";
 import { QuestionImageField } from "@/components/QuestionImageField";
 
@@ -22,8 +28,8 @@ export type QuizQuestion = {
   correctAnswer?: number[];
   keywords?: string[];
   keywordWeights?: number[];
-  /** Optional figure, e.g. "/uploads/questions/x.png". */
   imageUrl?: string | null;
+  explanation?: string | null;
   points: number;
   orderIndex: number;
 };
@@ -36,7 +42,27 @@ export type QuizForEdit = {
   ageRange: string;
   status: string;
   shareUuid: string;
+  passThreshold: number;
+  estimatedMinutes: number | null;
+  showExplanation: boolean;
+  shuffleQuestions: boolean;
 };
+
+function isQuestionComplete(q: QuizQuestion): boolean {
+  if (!q.prompt.trim()) return false;
+  if (q.type === "multiple_choice") {
+    const filled = (q.options ?? []).filter((o) => o.trim().length > 0);
+    return filled.length >= 2 && (q.correctAnswer?.length ?? 0) >= 1;
+  }
+  return (q.keywords ?? []).some((k) => k.trim().length > 0);
+}
+
+function nowTimeHHMM(): string {
+  return new Date().toLocaleTimeString("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export function QuizEditor({
   quiz,
@@ -47,83 +73,150 @@ export function QuizEditor({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+
   const [title, setTitle] = useState(quiz.title);
   const [description, setDescription] = useState(quiz.description ?? "");
   const [subject, setSubject] = useState(quiz.subject ?? "");
   const [ageRange, setAgeRange] = useState(quiz.ageRange);
+  const [passThreshold, setPassThreshold] = useState(quiz.passThreshold);
+  const [estimatedMinutes, setEstimatedMinutes] = useState<number | null>(
+    quiz.estimatedMinutes,
+  );
+  const [showExplanation, setShowExplanation] = useState(quiz.showExplanation);
+  const [shuffleQuestions, setShuffleQuestions] = useState(quiz.shuffleQuestions);
+
+  const [showSettings, setShowSettings] = useState(false);
   const [questions, setQuestions] = useState<QuizQuestion[]>(initialQuestions);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(
+    initialQuestions[0]?.id ?? null,
+  );
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("saved");
+  const [savedAt, setSavedAt] = useState<string>("");
+
   const [isPublishing, startPublish] = useTransition();
   const [isPending, startTransition] = useTransition();
 
-  /* Keadaan terakhir yang benar-benar tersimpan di server, per soal.
-   *
-   * `questions` di bawah adalah keadaan yang ditampilkan layar, dan itu
-   * diisi duluan (optimistic) sebelum server sempat menjawab. Kalau PATCH-nya
-   * ditolak, isi di layar akan berbeda dari isi di database, dan pemakai
-   * akan me-reload lalu menemukan soalnya kosong, persis yang terjadi pada
-   * 40 soal "UH 2". Peta ini menjadi sumber kebenaran untuk apa yang sudah
-   * benar-benar tersimpan, sehingga kegagalan bisa dikembalikan, bukan
-   * diam-diam membiarkan layar menipu. */
   const savedRef = useRef<Map<string, QuizQuestion>>(
     new Map(initialQuestions.map((q) => [q.id, q])),
   );
+  const metaInitialRef = useRef({
+    title: quiz.title,
+    description: quiz.description ?? "",
+    subject: quiz.subject ?? "",
+    ageRange: quiz.ageRange,
+    passThreshold: quiz.passThreshold,
+    estimatedMinutes: quiz.estimatedMinutes,
+    showExplanation: quiz.showExplanation,
+    shuffleQuestions: quiz.shuffleQuestions,
+  });
 
   const isDraft = quiz.status === "draft";
   const totalPoints = questions.reduce((s, q) => s + q.points, 0);
+  const activeQuestion =
+    questions.find((q) => q.id === activeId) ?? questions[0] ?? null;
+  const activeIndex = activeQuestion
+    ? questions.findIndex((q) => q.id === activeQuestion.id)
+    : -1;
 
-  /* Declared before the effect that calls it. Function declarations are
-     hoisted so this used to run fine, but relying on that hides the fact that
-     the auto-save effect depends on a value that did not exist yet at the
-     point of use, move it up so the dependency is plain to read. */
   async function saveMeta() {
+    setSaveState("saving");
     try {
-      await fetch(`/api/quiz/${quiz.id}/update`, {
+      const res = await fetch(`/api/quiz/${quiz.id}/update`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title,
-          description: description || null,
-          subject: subject || null,
-          ageRange,
+          title: title.trim() || quiz.title,
+          description: description.trim() || null,
+          subject: subject.trim() || null,
+          ageRange: ageRange.trim() || quiz.ageRange,
+          passThreshold,
+          estimatedMinutes,
+          showExplanation,
+          shuffleQuestions,
         }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        showToast(
+          data?.error
+            ? `Gagal menyimpan info kuis: ${data.error}`
+            : "Gagal menyimpan info kuis.",
+          "error",
+        );
+        setSaveState("idle");
+      } else {
+        metaInitialRef.current = {
+          title,
+          description,
+          subject,
+          ageRange,
+          passThreshold,
+          estimatedMinutes,
+          showExplanation,
+          shuffleQuestions,
+        };
+        setSaveState("saved");
+        setSavedAt(nowTimeHHMM());
+      }
     } catch {
-      // Silent, auto-save retries next time
+      showToast("Koneksi gagal saat menyimpan info kuis.", "error");
+      setSaveState("idle");
     }
   }
 
   useEffect(() => {
+    const prev = metaInitialRef.current;
+    const dirty =
+      title !== prev.title ||
+      description !== prev.description ||
+      subject !== prev.subject ||
+      ageRange !== prev.ageRange ||
+      passThreshold !== prev.passThreshold ||
+      estimatedMinutes !== prev.estimatedMinutes ||
+      showExplanation !== prev.showExplanation ||
+      shuffleQuestions !== prev.shuffleQuestions;
+
+    if (!dirty) return;
     const timer = setTimeout(() => {
-      if (
-        title !== quiz.title ||
-        description !== (quiz.description ?? "") ||
-        subject !== (quiz.subject ?? "") ||
-        ageRange !== quiz.ageRange
-      ) {
-        saveMeta();
-      }
-    }, 1500);
+      saveMeta();
+    }, 900);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, description, subject, ageRange]);
+  }, [
+    title,
+    description,
+    subject,
+    ageRange,
+    passThreshold,
+    estimatedMinutes,
+    showExplanation,
+    shuffleQuestions,
+  ]);
 
-  async function addQuestion(type: "multiple_choice" | "essay") {
+  async function addQuestion(
+    type: "multiple_choice" | "essay",
+    preset?: Partial<QuizQuestion>,
+  ) {
+    setSaveState("saving");
     const body =
       type === "multiple_choice"
         ? {
             type: "multiple_choice",
-            prompt: "",
-            options: ["", ""],
-            correctAnswer: [0],
-            points: 10,
+            prompt: preset?.prompt ?? "",
+            options: preset?.options ?? ["", "", "", ""],
+            correctAnswer: preset?.correctAnswer ?? [0],
+            imageUrl: preset?.imageUrl ?? null,
+            explanation: preset?.explanation ?? null,
+            points: preset?.points ?? 10,
           }
         : {
             type: "essay",
-            prompt: "",
-            keywords: [""],
-            keywordWeights: [1],
-            points: 20,
+            prompt: preset?.prompt ?? "",
+            keywords: preset?.keywords ?? [""],
+            keywordWeights: preset?.keywordWeights ?? [1],
+            imageUrl: preset?.imageUrl ?? null,
+            explanation: preset?.explanation ?? null,
+            points: preset?.points ?? 20,
           };
     const res = await fetch(`/api/quiz/${quiz.id}/question`, {
       method: "POST",
@@ -132,33 +225,26 @@ export function QuizEditor({
     });
     const data = await res.json();
     if (data.question) {
-      setQuestions([...questions, data.question]);
-      // Soal baru dibuat dengan isi kosong lalu diisi inline, jadi keadaan
-      // "tersimpan" untuk soal ini memang kosong sampai PATCH pertama sukses.
+      setQuestions((prev) => [...prev, data.question]);
       savedRef.current.set(data.question.id, data.question);
-      setEditingId(data.question.id);
-      showToast("Soal ditambahkan", "success");
+      setActiveId(data.question.id);
+      setSaveState("saved");
+      setSavedAt(nowTimeHHMM());
+      showToast(preset ? "Soal diduplikasi" : "Soal ditambahkan", "success");
     } else {
-      showToast(data.error || "Gagal", "error");
+      setSaveState("idle");
+      showToast(data.error || "Gagal menambah soal", "error");
     }
   }
 
   async function updateQuestion(updated: QuizQuestion) {
-    setQuestions(questions.map((q) => (q.id === updated.id ? updated : q)));
+    setQuestions((prev) => prev.map((q) => (q.id === updated.id ? updated : q)));
+    setSaveState("saving");
     const body: Record<string, unknown> = {
       prompt: updated.prompt,
       points: updated.points,
-      // This body is assembled field by field rather than spread from
-      // `updated`, so every field has to be listed here or it silently never
-      // reaches the server. imageUrl was missing from that list: the upload
-      // succeeded, the editor showed a preview and said "Gambar ditambahkan",
-      // and image_url stayed NULL in the database, so the child opened the
-      // published quiz and saw a question with nothing to look at.
-      //
-      // `?? null` rather than `|| null` only for readability, mapQuestion
-      // always produces string | null, so both are equivalent. null is the
-      // value that clears the column, which is what clicking "Hapus" must do.
       imageUrl: updated.imageUrl ?? null,
+      explanation: updated.explanation ?? null,
     };
     if (updated.type === "multiple_choice") {
       body.type = "multiple_choice";
@@ -169,29 +255,30 @@ export function QuizEditor({
       body.keywords = updated.keywords;
       body.keywordWeights = updated.keywordWeights;
     }
-    const res = await fetch(`/api/quiz/${quiz.id}/question/${updated.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let res: Response;
+    try {
+      res = await fetch(`/api/quiz/${quiz.id}/question/${updated.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      const saved = savedRef.current.get(updated.id);
+      if (saved) {
+        setQuestions((qs) => qs.map((q) => (q.id === updated.id ? saved : q)));
+      }
+      setSaveState("idle");
+      showToast("Koneksi terputus. Perubahan soal belum tersimpan.", "error");
+      return;
+    }
 
-    /* ── Kegagalan PATCH HARUS terlihat ──────────────────────────────────────
-     *
-     * Pemanggilan ini dulu membuang responsnya, dan `await fetch` tidak
-     * melempar error untuk status 4xx. Jadi server bisa menolak seluruh
-     * penyimpanan dengan 400, editor tetap menampilkan teksnya, dan orang
-     * tua mengira sedang mengetik dengan aman, lalu menemukan semua soalnya
-     * kosong saat me-reload.
-     *
-     * Sekarang kegagalan dibalas: toast muncul, dan isi soal dikembalikan
-     * ke keadaan terakhir yang benar-benar tersimpan di server, supaya layar
-     * tidak lagi menampilkan sesuatu yang tidak ada di database. */
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       const saved = savedRef.current.get(updated.id);
       if (saved) {
         setQuestions((qs) => qs.map((q) => (q.id === updated.id ? saved : q)));
       }
+      setSaveState("idle");
       showToast(
         data?.error
           ? `Gagal menyimpan soal: ${data.error}`
@@ -201,15 +288,64 @@ export function QuizEditor({
       return;
     }
     savedRef.current.set(updated.id, updated);
+    setSaveState("saved");
+    setSavedAt(nowTimeHHMM());
+  }
+
+  async function moveQuestion(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= questions.length) return;
+    const prevList = [...questions];
+    const nextList = [...questions];
+    const [moved] = nextList.splice(index, 1);
+    nextList.splice(target, 0, moved);
+    const reindexed = nextList.map((q, i) => ({ ...q, orderIndex: i + 1 }));
+    setQuestions(reindexed);
+    setSaveState("saving");
+
+    try {
+      const res = await fetch(`/api/quiz/${quiz.id}/question/reorder`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderedIds: reindexed.map((q) => q.id) }),
+      });
+      if (!res.ok) {
+        setQuestions(prevList);
+        setSaveState("idle");
+        showToast("Gagal mengubah urutan soal", "error");
+        return;
+      }
+      setSaveState("saved");
+      setSavedAt(nowTimeHHMM());
+    } catch {
+      setQuestions(prevList);
+      setSaveState("idle");
+      showToast("Koneksi terputus saat mengurutkan soal", "error");
+    }
   }
 
   async function deleteQuestion(qid: string) {
     if (!confirm("Hapus soal ini?")) return;
-    await fetch(`/api/quiz/${quiz.id}/question/${qid}`, {
-      method: "DELETE",
-    });
-    setQuestions(questions.filter((q) => q.id !== qid));
-    showToast("Soal dihapus", "info");
+    try {
+      const res = await fetch(`/api/quiz/${quiz.id}/question/${qid}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        showToast(data?.error || "Gagal menghapus soal", "error");
+        return;
+      }
+      savedRef.current.delete(qid);
+      const next = questions.filter((q) => q.id !== qid);
+      setQuestions(next);
+      if (activeId === qid) {
+        setActiveId(next[0]?.id ?? null);
+      }
+      setSavedAt(nowTimeHHMM());
+      showToast("Soal dihapus", "info");
+    } catch {
+      showToast("Koneksi terputus saat menghapus soal", "error");
+    }
   }
 
   async function togglePublish() {
@@ -221,19 +357,19 @@ export function QuizEditor({
       if (res.ok) {
         showToast(
           data.status === "ready"
-            ? "Kuis dipublikasikan!"
-            : "Kuis di-unpublish",
+            ? "Kuis dipublikasikan! Siap dibagikan ke anak."
+            : "Kuis dikembalikan ke Draft.",
           "success",
         );
         router.refresh();
       } else {
-        showToast(data.error || "Gagal", "error");
+        showToast(data.error || "Gagal mengubah status kuis", "error");
       }
     });
   }
 
   async function deleteQuiz() {
-    if (!confirm("Hapus kuis ini permanen? Semua hasil ikut terhapus.")) return;
+    if (!confirm("Hapus kuis ini permanen? Semua hasil anak ikut terhapus.")) return;
     startTransition(async () => {
       const res = await fetch(`/api/quiz/${quiz.id}/delete`, {
         method: "DELETE",
@@ -246,72 +382,158 @@ export function QuizEditor({
   }
 
   return (
-    <>
-      <div className="bg-aurora bg-aurora-quiz" aria-hidden="true" />
-      <div
-        className="shell-mobile-full"
-        style={{ display: "flex", flexDirection: "column", minHeight: "100vh" }}
-      >
-        <header className="page-header">
-          {/* aria-label was missing here while every other .back link in the app has
-            one. The element only contains an <svg>, so a screen reader
-            announced it as an unlabelled link. */}
+    <div className="editor-shell">
+      {/* Top Toolbar */}
+      <header className="editor-toolbar">
+        <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
           <Link
             href={`/quiz/${quiz.id}`}
-            className="back"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              fontSize: 14,
+              fontWeight: 600,
+              color: "var(--primary)",
+              flexShrink: 0,
+            }}
             aria-label="Kembali ke detail kuis"
           >
-            <IconArrowLeft size={20} />
+            <IconArrowLeft size={16} />
+            <span className="hidden sm:inline">Detail</span>
           </Link>
-          <h1 style={{ fontSize: 14 }}>Edit Kuis</h1>
+
+          <span
+            style={{ width: 1, height: 20, background: "var(--border)", flexShrink: 0 }}
+            aria-hidden="true"
+          />
+
+          <div style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <strong
+              style={{
+                fontFamily: "var(--font-display)",
+                fontSize: 15,
+                color: "var(--text)",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+                maxWidth: 260,
+              }}
+            >
+              {title || "Tanpa Judul"}
+            </strong>
+            <button
+              type="button"
+              onClick={() => setShowSettings((v) => !v)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                padding: "4px 10px",
+                borderRadius: 999,
+                background: showSettings ? "var(--brand-navy)" : "var(--primary-soft)",
+                color: showSettings ? "#ffffff" : "var(--primary)",
+                fontSize: 12,
+                fontWeight: 600,
+              }}
+            >
+              <IconSliders size={12} />
+              Info &amp; KKM
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "5px 10px",
+              borderRadius: 999,
+              fontSize: 12,
+              fontWeight: 600,
+              background: saveState === "saving" ? "var(--accent-soft)" : "var(--success-soft)",
+              color: saveState === "saving" ? "var(--accent-ink)" : "var(--success-ink)",
+            }}
+            aria-live="polite"
+          >
+            <IconCheck size={12} />
+            {saveState === "saving"
+              ? "Menyimpan..."
+              : savedAt
+              ? `Tersimpan ${savedAt}`
+              : "Tersimpan"}
+          </span>
+
+          {!isDraft && (
+            <Link
+              href={`/play/${quiz.shareUuid}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-outline btn-sm hidden md:inline-flex"
+              style={{ width: "auto", minWidth: 0, padding: "7px 14px", fontSize: 13 }}
+            >
+              <IconExternalLink size={14} />
+              Pratinjau Anak
+            </Link>
+          )}
+
           <button
+            type="button"
             onClick={togglePublish}
             disabled={isPublishing || questions.length === 0}
             className="btn btn-primary btn-sm"
-            style={{ width: "auto", padding: "8px 14px", fontSize: 12 }}
+            style={{ width: "auto", minWidth: 0, padding: "8px 16px", fontSize: 13, fontWeight: 700 }}
           >
-            {isPublishing
-              ? "..."
-              : isDraft
-              ? "Publish"
-              : "Unpublish"}
+            {isPublishing ? "..." : isDraft ? "Publish Kuis" : "Unpublish"}
           </button>
-        </header>
+        </div>
+      </header>
 
-        <main
-          className="animate-fade-in"
-          style={{ flex: 1, padding: "16px", paddingBottom: 80 }}
+      {/* Collapsible Quiz Metadata & Settings Drawer */}
+      {showSettings && (
+        <div
+          style={{
+            background: "var(--card)",
+            borderBottom: "1px solid var(--border-soft)",
+            padding: "20px 24px",
+          }}
         >
-          <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-            <div className="form-group">
-              <label htmlFor="title">Judul</label>
-              <input
-                id="title"
-                type="text"
-                className="form-control"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-              />
+          <div style={{ maxWidth: 960, margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <strong style={{ fontFamily: "var(--font-display)", fontSize: 15 }}>
+                Info &amp; Pengaturan Kuis
+              </strong>
+              <button
+                type="button"
+                onClick={() => setShowSettings(false)}
+                className="btn-icon"
+                aria-label="Tutup pengaturan kuis"
+              >
+                <IconX size={16} />
+              </button>
             </div>
-            <div className="form-group">
-              <label htmlFor="desc">Deskripsi (opsional)</label>
-              <textarea
-                id="desc"
-                className="form-control"
-                rows={2}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-              <div className="form-group">
-                <label htmlFor="subject">Mapel</label>
-                {/* Was a <select> of seven fixed options, ending in
-                    "Lainnya", which stored the literal string "Lainnya" and
-                    threw away whatever the parent actually meant. Free text
-                    now, matching /quiz/new. */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+              <div>
+                <label htmlFor="ed-title" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  Judul Kuis
+                </label>
                 <input
-                  id="subject"
+                  id="ed-title"
+                  type="text"
+                  className="form-control"
+                  value={title}
+                  maxLength={100}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor="ed-subject" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  Mata Pelajaran
+                </label>
+                <input
+                  id="ed-subject"
                   type="text"
                   className="form-control"
                   placeholder="Misalnya: Matematika"
@@ -320,333 +542,679 @@ export function QuizEditor({
                   onChange={(e) => setSubject(e.target.value)}
                 />
               </div>
-              <div className="form-group">
-                <label htmlFor="ageRange">Usia</label>
-                {/* Was "5-8 tahun" / "9-12 tahun" / "13-17 tahun". The stored
-                    value is exactly the child's own answer, with no " tahun"
-                    suffix bolted on, because the pages that display it
-                    ({quiz.ageRange} tahun) add the unit themselves. */}
+              <div>
+                <label htmlFor="ed-age" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  Target Jenjang / Usia
+                </label>
                 <input
-                  id="ageRange"
+                  id="ed-age"
                   type="text"
                   className="form-control"
-                  placeholder="Misalnya: 9-12"
+                  placeholder="Misalnya: SD 4–6"
                   value={ageRange}
                   maxLength={30}
                   onChange={(e) => setAgeRange(e.target.value)}
                 />
               </div>
+              <div>
+                <label htmlFor="ed-kkm" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  Target KKM
+                </label>
+                <select
+                  id="ed-kkm"
+                  className="form-control"
+                  value={passThreshold}
+                  onChange={(e) => setPassThreshold(Number(e.target.value))}
+                >
+                  {[60, 70, 75, 80, 85].map((v) => (
+                    <option key={v} value={v}>
+                      {v}% (Lulus)
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ed-dur" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                  Estimasi Durasi
+                </label>
+                <select
+                  id="ed-dur"
+                  className="form-control"
+                  value={estimatedMinutes ?? ""}
+                  onChange={(e) =>
+                    setEstimatedMinutes(e.target.value ? Number(e.target.value) : null)
+                  }
+                >
+                  <option value="">Otomatis</option>
+                  {[5, 10, 15, 20, 30].map((m) => (
+                    <option key={m} value={m}>
+                      {m} Menit
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+
+            <div>
+              <label htmlFor="ed-desc" style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 4 }}>
+                Catatan untuk Anak (Opsional)
+              </label>
+              <textarea
+                id="ed-desc"
+                className="form-control"
+                rows={2}
+                maxLength={500}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "center" }}>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={showExplanation}
+                  onChange={(e) => setShowExplanation(e.target.checked)}
+                  style={{ width: 16, height: 16, accentColor: "var(--success)" }}
+                />
+                Tampilkan pembahasan di akhir kuis
+              </label>
+
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+                <input
+                  type="checkbox"
+                  checked={shuffleQuestions}
+                  onChange={(e) => setShuffleQuestions(e.target.checked)}
+                  style={{ width: 16, height: 16, accentColor: "var(--primary)" }}
+                />
+                Acak urutan soal tiap percobaan
+              </label>
+
+              <div style={{ flex: 1 }} />
+
+              <button
+                type="button"
+                onClick={deleteQuiz}
+                disabled={isPending}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: "var(--danger-ink)",
+                  background: "var(--danger-soft)",
+                  padding: "7px 12px",
+                  borderRadius: 8,
+                }}
+              >
+                Hapus Kuis Permanen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Horizontal Question Switcher (<1024px) */}
+      {questions.length > 0 && (
+        <div className="editor-mobile-pills" role="tablist" aria-label="Pilih soal">
+          {questions.map((q, i) => {
+            const active = activeQuestion?.id === q.id;
+            const complete = isQuestionComplete(q);
+            return (
+              <button
+                key={q.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveId(q.id)}
+                style={{
+                  height: 36,
+                  padding: "0 12px",
+                  borderRadius: 10,
+                  fontSize: 12,
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
+                  background: active
+                    ? "var(--primary)"
+                    : complete
+                    ? "var(--success-soft)"
+                    : "var(--accent-soft)",
+                  color: active
+                    ? "#ffffff"
+                    : complete
+                    ? "var(--success-ink)"
+                    : "var(--accent-ink)",
+                }}
+              >
+                #{i + 1}
+                {q.type === "essay" ? " E" : ""}
+                {active ? " ●" : complete ? " ✓" : ""}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Main Split Area */}
+      <div className="editor-split">
+        {/* Desktop Left Sidebar — Daftar Soal */}
+        <aside className="editor-sidebar" aria-label="Daftar soal">
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             <div
-              className="t-soft"
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                borderTop: "1px solid var(--border-soft)",
-                paddingTop: 8,
+                alignItems: "center",
+                marginBottom: 4,
               }}
             >
-              <span>Total: {questions.length} soal · {totalPoints} poin</span>
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                {isDraft ? <IconClipboard size={14} /> : <IconCheck size={14} />}
-                {isDraft ? "Draft" : "Published"}
+              <strong style={{ fontSize: 14, color: "var(--text)" }}>
+                Daftar Soal ({questions.length})
+              </strong>
+              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-muted)" }}>
+                Total {totalPoints} Poin
               </span>
             </div>
-          </div>
 
-          <h3 className="h-section" style={{ marginBottom: 12 }}>
-            Soal ({questions.length})
-          </h3>
-
-          {questions.length === 0 && (
-            <div className="empty-state">
+            {questions.length === 0 && (
               <div
                 style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: "50%",
-                  background: "var(--bg-soft)",
-                  color: "var(--primary)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 28,
+                  padding: 16,
+                  borderRadius: 12,
+                  background: "var(--bg)",
+                  fontSize: 12,
+                  color: "var(--text-muted)",
+                  textAlign: "center",
                 }}
               >
-                <IconClipboard size={28} />
+                Belum ada soal. Klik tombol di bawah untuk menambah soal PG atau
+                Essay.
               </div>
-              <h2 className="h-title" style={{ fontSize: 18, margin: "12px 0 6px" }}>
-                Belum ada soal
-              </h2>
-              <p className="t-muted" style={{ fontSize: 13, marginBottom: 16 }}>
-                Tambah soal pertama untuk mulai
-              </p>
-            </div>
-          )}
+            )}
 
-          {questions.map((q, i) => (
-            <QuestionEditor
-              key={q.id}
-              question={q}
-              index={i}
-              isEditing={editingId === q.id}
-              onEdit={() => setEditingId(q.id)}
-              onClose={() => setEditingId(null)}
-              onChange={(updated) => updateQuestion(updated)}
-              onDelete={() => deleteQuestion(q.id)}
-            />
-          ))}
-
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr",
-              gap: 10,
-              marginTop: 16,
-            }}
-          >
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => addQuestion("multiple_choice")}
-            >
-              <IconPlus size={16} /> Soal PG
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() => addQuestion("essay")}
-            >
-              <IconPlus size={16} /> Soal Essay
-            </button>
+            {questions.map((q, i) => {
+              const active = activeQuestion?.id === q.id;
+              const complete = isQuestionComplete(q);
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setActiveId(q.id)}
+                  style={{
+                    textAlign: "left",
+                    padding: 12,
+                    borderRadius: 12,
+                    background: active ? "var(--primary-soft)" : "var(--bg)",
+                    border: active
+                      ? "1.5px solid var(--primary)"
+                      : "1px solid var(--border-soft)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 6,
+                    width: "100%",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 700,
+                        color: active ? "var(--primary)" : "var(--text-soft)",
+                      }}
+                    >
+                      #{i + 1}
+                    </span>
+                    <span
+                      style={{
+                        padding: "2px 8px",
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        background:
+                          q.type === "essay"
+                            ? "var(--accent-soft)"
+                            : complete
+                            ? "var(--success-soft)"
+                            : "#ffffff",
+                        color:
+                          q.type === "essay"
+                            ? "var(--accent-ink)"
+                            : complete
+                            ? "var(--success-ink)"
+                            : "var(--text-muted)",
+                      }}
+                    >
+                      {q.type === "essay" ? "Essay" : "PG"} · {q.points}p{" "}
+                      {complete ? "✓" : ""}
+                    </span>
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: active ? 600 : 400,
+                      color: active ? "var(--text)" : "var(--text-soft)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {q.prompt.trim() || "(Pertanyaan masih kosong)"}
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
-          <div
-            style={{
-              marginTop: 32,
-              paddingTop: 16,
-              borderTop: "1px solid var(--border-soft)",
-              textAlign: "center",
-            }}
-          >
+          {/* Desktop Bottom Add Buttons */}
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 16 }}>
             <button
               type="button"
-              onClick={deleteQuiz}
-              disabled={isPending}
-              className="btn btn-ghost btn-sm"
+              onClick={() => addQuestion("multiple_choice")}
               style={{
-                color: "var(--danger)",
-                width: "auto",
-                padding: "8px 16px",
+                height: 40,
+                borderRadius: 10,
+                background: "var(--primary-soft)",
+                color: "var(--primary)",
+                fontSize: 12,
+                fontWeight: 700,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
               }}
             >
-              Hapus Kuis Permanen
+              <IconPlus size={14} /> Soal PG
+            </button>
+            <button
+              type="button"
+              onClick={() => addQuestion("essay")}
+              style={{
+                height: 40,
+                borderRadius: 10,
+                background: "var(--accent-soft)",
+                border: "1px solid var(--accent-border)",
+                color: "var(--accent-ink)",
+                fontSize: 12,
+                fontWeight: 700,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+              }}
+            >
+              <IconPlus size={14} /> Soal Essay
             </button>
           </div>
+        </aside>
+
+        {/* Main Active Question Canvas */}
+        <main className="editor-canvas animate-fade-in">
+          {!activeQuestion ? (
+            <div
+              className="empty-state"
+              style={{
+                background: "var(--card)",
+                borderRadius: 20,
+                border: "1px solid var(--border-soft)",
+                padding: "56px 24px",
+              }}
+            >
+              <div className="empty-state-icon">
+                <IconClipboard size={32} />
+              </div>
+              <h2 className="h-title" style={{ marginBottom: 8 }}>
+                Belum ada soal
+              </h2>
+              <p className="t-muted" style={{ marginBottom: 20, maxWidth: 320 }}>
+                Tambahkan soal pilihan ganda atau essay pertamamu untuk mulai menyusun kuis.
+              </p>
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+                <button
+                  type="button"
+                  onClick={() => addQuestion("multiple_choice")}
+                  className="btn btn-primary"
+                  style={{ width: "auto" }}
+                >
+                  <IconPlus size={16} /> Tambah Soal PG
+                </button>
+                <button
+                  type="button"
+                  onClick={() => addQuestion("essay")}
+                  className="btn btn-accent"
+                  style={{ width: "auto" }}
+                >
+                  <IconPlus size={16} /> Tambah Soal Essay
+                </button>
+              </div>
+            </div>
+          ) : (
+            <ActiveQuestionForm
+              key={activeQuestion.id}
+              question={activeQuestion}
+              index={activeIndex}
+              total={questions.length}
+              onChange={(updated) => updateQuestion(updated)}
+              onMoveUp={() => moveQuestion(activeIndex, -1)}
+              onMoveDown={() => moveQuestion(activeIndex, 1)}
+              onDuplicate={() =>
+                addQuestion(activeQuestion.type, {
+                  prompt: activeQuestion.prompt,
+                  options: activeQuestion.options
+                    ? [...activeQuestion.options]
+                    : undefined,
+                  correctAnswer: activeQuestion.correctAnswer
+                    ? [...activeQuestion.correctAnswer]
+                    : undefined,
+                  keywords: activeQuestion.keywords
+                    ? [...activeQuestion.keywords]
+                    : undefined,
+                  keywordWeights: activeQuestion.keywordWeights
+                    ? [...activeQuestion.keywordWeights]
+                    : undefined,
+                  explanation: activeQuestion.explanation ?? null,
+                  points: activeQuestion.points,
+                })
+              }
+              onDelete={() => deleteQuestion(activeQuestion.id)}
+            />
+          )}
         </main>
       </div>
-    </>
+
+      {/* Mobile Sticky Add Bar (<1024px) */}
+      <div className="editor-mobile-bottom">
+        <button
+          type="button"
+          onClick={() => addQuestion("multiple_choice")}
+          style={{
+            height: 44,
+            borderRadius: 12,
+            background: "var(--primary-soft)",
+            color: "var(--primary)",
+            fontSize: 14,
+            fontWeight: 700,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
+        >
+          <IconPlus size={16} /> Soal PG
+        </button>
+        <button
+          type="button"
+          onClick={() => addQuestion("essay")}
+          style={{
+            height: 44,
+            borderRadius: 12,
+            background: "var(--accent-soft)",
+            border: "1px solid var(--accent-border)",
+            color: "var(--accent-ink)",
+            fontSize: 14,
+            fontWeight: 700,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
+        >
+          <IconPlus size={16} /> Soal Essay
+        </button>
+      </div>
+    </div>
   );
 }
 
-function QuestionEditor({
+function ActiveQuestionForm({
   question,
   index,
-  isEditing,
-  onEdit,
-  onClose,
+  total,
   onChange,
+  onMoveUp,
+  onMoveDown,
+  onDuplicate,
   onDelete,
 }: {
   question: QuizQuestion;
   index: number;
-  isEditing: boolean;
-  onEdit: () => void;
-  onClose: () => void;
+  total: number;
   onChange: (q: QuizQuestion) => void;
+  onMoveUp: () => void;
+  onMoveDown: () => void;
+  onDuplicate: () => void;
   onDelete: () => void;
 }) {
   const [local, setLocal] = useState(question);
+  const [prevQuestion, setPrevQuestion] = useState(question);
 
-  if (!isEditing) {
-    return (
-      <div
-        className="card card-clickable"
-        style={{
-          marginBottom: 8,
-          padding: 12,
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-        }}
-        onClick={onEdit}
-      >
-        <div
-          style={{
-            width: 28,
-            height: 28,
-            borderRadius: "50%",
-            background:
-              question.type === "essay"
-                ? "var(--accent-soft)"
-                : "var(--primary-soft)",
-            color:
-              question.type === "essay"
-                ? "var(--accent-dark)"
-                : "var(--primary-dark)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontWeight: 700,
-            fontSize: 12,
-            flexShrink: 0,
-          }}
-        >
-          {index + 1}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 600,
-              fontSize: 13,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {question.prompt || "(kosong)"}
-          </div>
-          <div
-            className="t-soft"
-            style={{ marginTop: 2, display: "inline-flex", alignItems: "center", gap: 5 }}
-          >
-            {question.type === "essay" ? <IconPenTool size={13} /> : <IconClipboard size={13} />}
-            {question.type === "essay" ? "Essay" : "Pilihan ganda"} · {question.points} poin
-          </div>
-        </div>
-      </div>
-    );
+  if (prevQuestion !== question) {
+    setPrevQuestion(question);
+    setLocal(question);
   }
 
   return (
     <div
       className="card"
       style={{
-        marginBottom: 12,
-        padding: 16,
-        background: "var(--card-soft)",
-        border: "2px solid var(--primary)",
+        padding: 24,
+        borderRadius: 20,
+        border: "1px solid var(--border-soft)",
+        boxShadow: "none",
+        display: "flex",
+        flexDirection: "column",
+        gap: 20,
       }}
     >
+      {/* Card Header */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          marginBottom: 12,
+          gap: 12,
+          flexWrap: "wrap",
         }}
       >
-        <span className="t-tag primary">
-          Soal {index + 1} · {question.points}p
-        </span>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <h2
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: 20,
+              fontWeight: 700,
+              margin: 0,
+              color: "var(--text)",
+            }}
+          >
+            Soal #{index + 1} · {question.type === "multiple_choice" ? "Pilihan Ganda" : "Essay"}
+          </h2>
+          <span
+            className={`t-tag ${question.type === "multiple_choice" ? "info" : "accent"}`}
+            style={{ borderRadius: 999, padding: "4px 10px" }}
+          >
+            {question.type === "multiple_choice" ? (
+              <>
+                <IconClipboard size={12} /> Auto-dinilai sistem
+              </>
+            ) : (
+              <>
+                <IconPenTool size={12} /> Dinilai orang tua
+              </>
+            )}
+          </span>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+          <label
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "4px 10px",
+              borderRadius: 8,
+              background: "var(--bg)",
+              border: "1px solid var(--border)",
+              fontSize: 12,
+              fontWeight: 600,
+            }}
+          >
+            <span>Poin:</span>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={local.points}
+              onChange={(e) => {
+                const v = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1));
+                setLocal({ ...local, points: v });
+              }}
+              onBlur={() => onChange(local)}
+              aria-label="Bobot poin soal"
+              style={{
+                width: 48,
+                border: "none",
+                background: "transparent",
+                fontWeight: 700,
+                fontSize: 13,
+                textAlign: "center",
+                color: "var(--text)",
+              }}
+            />
+          </label>
+
           <button
             type="button"
-            onClick={onClose}
+            onClick={onMoveUp}
+            disabled={index === 0}
             className="btn-icon"
-            title="Tutup"
-            style={{ width: 32, height: 32, padding: 0 }}
+            title="Pindah ke atas"
+            aria-label="Pindah soal ke atas"
+            style={{ opacity: index === 0 ? 0.4 : 1 }}
           >
-            <IconCheck size={14} />
+            <IconArrowUp size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={onMoveDown}
+            disabled={index === total - 1}
+            className="btn-icon"
+            title="Pindah ke bawah"
+            aria-label="Pindah soal ke bawah"
+            style={{ opacity: index === total - 1 ? 0.4 : 1 }}
+          >
+            <IconArrowDown size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={onDuplicate}
+            className="btn-icon"
+            title="Duplikat soal"
+            aria-label="Duplikat soal"
+          >
+            <IconCopy size={15} />
           </button>
           <button
             type="button"
             onClick={onDelete}
             className="btn-icon"
-            title="Hapus"
-            style={{
-              width: 32,
-              height: 32,
-              padding: 0,
-              background: "var(--danger-soft)",
-              color: "var(--danger)",
-            }}
+            title="Hapus soal"
+            aria-label="Hapus soal"
+            style={{ background: "var(--danger-soft)", color: "var(--danger-ink)" }}
           >
-            <IconX size={14} />
+            <IconTrash size={15} />
           </button>
         </div>
       </div>
 
-      <textarea
-        className="form-control"
-        rows={2}
-        placeholder="Tulis pertanyaan..."
-        value={local.prompt}
-        onChange={(e) => setLocal({ ...local, prompt: e.target.value })}
-        onBlur={() => onChange(local)}
-        style={{ marginBottom: 12 }}
-      />
+      {/* Prompt */}
+      <div>
+        <label
+          htmlFor={`prompt-${question.id}`}
+          style={{ display: "block", fontSize: 12, fontWeight: 600, marginBottom: 6, color: "var(--text)" }}
+        >
+          Pertanyaan *
+        </label>
+        <textarea
+          id={`prompt-${question.id}`}
+          className="form-control"
+          rows={3}
+          placeholder="Tulis pertanyaan yang jelas untuk anak..."
+          value={local.prompt}
+          maxLength={500}
+          onChange={(e) => setLocal({ ...local, prompt: e.target.value })}
+          onBlur={() => onChange(local)}
+          style={{ fontSize: 15, background: "var(--bg)" }}
+        />
+      </div>
 
-      {/* Outside the type branch on purpose: a figure is just as necessary for
-          an essay about a diagram as for a multiple-choice geometry question. */}
-      <QuestionImageField
-        value={local.imageUrl}
-        onChange={(url) => {
-          const updated = { ...local, imageUrl: url };
-          setLocal(updated);
-          onChange(updated);
-        }}
-      />
+      {/* Image Upload */}
+      <div>
+        <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: "var(--text)" }}>
+          Lampiran Gambar / Diagram (Opsional)
+        </div>
+        <QuestionImageField
+          value={local.imageUrl}
+          onChange={(url) => {
+            const updated = { ...local, imageUrl: url };
+            setLocal(updated);
+            onChange(updated);
+          }}
+        />
+      </div>
 
+      {/* Options or Essay Keywords */}
       {question.type === "multiple_choice" ? (
-        <div>
-          {/* One correct answer per question.
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>
+              Pilihan Jawaban (Pilih 1 Kunci Benar)
+            </span>
+            {local.options && local.options.length < 6 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const updated = {
+                    ...local,
+                    options: [...(local.options ?? []), ""],
+                  };
+                  setLocal(updated);
+                  onChange(updated);
+                }}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: "var(--primary)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                <IconPlus size={13} /> Tambah Opsi {String.fromCharCode(65 + local.options.length)}
+              </button>
+            )}
+          </div>
 
-              This was a checkbox, which said "include or exclude this option"
-              and allowed two to be ticked at once. For "pilihan ganda" that is
-              both the wrong control and a trap: tick A and C by accident and
-              the child cannot score, because grading (lib/grading.ts) requires
-              the answer to match the key exactly.
-
-              The key is still stored as a JSON array, and grading still
-              compares arrays, only the authoring control is now single-select,
-              so a question can never be saved in the state that is unwinnable.
-              Every existing question in the database already had exactly one
-              correct answer, so nothing was representable before that is not
-              now. */}
-          <p
-            className="t-soft"
-            style={{ fontSize: 11, marginBottom: 8, display: "flex", gap: 6, alignItems: "center" }}
-          >
-            <span
-              style={{
-                width: 12,
-                height: 12,
-                borderRadius: "50%",
-                border: "1.5px solid var(--border)",
-                display: "inline-block",
-                flexShrink: 0,
-              }}
-              aria-hidden="true"
-            />
-            Pilih satu jawaban yang benar
-          </p>
           {local.options?.map((opt, i) => {
             const isCorrect = (local.correctAnswer ?? [])[0] === i;
+            const letter = String.fromCharCode(65 + i);
             return (
               <div
                 key={i}
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: 8,
-                  marginBottom: 6,
+                  gap: 10,
+                  padding: "8px 12px",
+                  borderRadius: 12,
+                  background: isCorrect ? "var(--success-soft)" : "#ffffff",
+                  border: isCorrect
+                    ? "1.5px solid var(--success)"
+                    : "1px solid var(--border)",
                 }}
               >
                 <input
@@ -658,15 +1226,31 @@ function QuestionEditor({
                     setLocal(updated);
                     onChange(updated);
                   }}
-                  style={{ width: 18, height: 18, flexShrink: 0, cursor: "pointer" }}
-                  aria-label={`Opsi ${String.fromCharCode(65 + i)} sebagai jawaban benar`}
+                  aria-label={`Opsi ${letter} sebagai kunci benar`}
+                  style={{
+                    width: 18,
+                    height: 18,
+                    accentColor: "var(--success)",
+                    cursor: "pointer",
+                    flexShrink: 0,
+                  }}
                 />
+                <span
+                  style={{
+                    fontWeight: 700,
+                    fontSize: 14,
+                    color: isCorrect ? "var(--success-ink)" : "var(--text-muted)",
+                    width: 20,
+                  }}
+                >
+                  {letter}.
+                </span>
                 <input
                   type="text"
-                  className="form-control"
-                  placeholder={`Opsi ${String.fromCharCode(65 + i)}`}
+                  placeholder={`Tulis jawaban opsi ${letter}...`}
                   value={opt}
-                  aria-label={`Teks opsi ${String.fromCharCode(65 + i)}`}
+                  maxLength={200}
+                  aria-label={`Teks opsi ${letter}`}
                   onChange={(e) => {
                     const newOpts = [...(local.options ?? [])];
                     newOpts[i] = e.target.value;
@@ -675,40 +1259,47 @@ function QuestionEditor({
                   onBlur={() => onChange(local)}
                   style={{
                     flex: 1,
-                    padding: "8px 12px",
-                    // The correct option is called out by the text field itself,
-                    // so the answer key is readable at a glance and not only
-                    // from an 18px dot.
-                    ...(isCorrect
-                      ? {
-                          borderColor: "var(--primary)",
-                          background: "var(--primary-soft)",
-                        }
-                      : {}),
+                    border: "none",
+                    background: "transparent",
+                    fontSize: 14,
+                    fontWeight: isCorrect ? 700 : 400,
+                    color: "var(--text)",
+                    minHeight: 34,
                   }}
                 />
+                {isCorrect && (
+                  <span
+                    style={{
+                      padding: "3px 10px",
+                      borderRadius: 999,
+                      background: "var(--success)",
+                      color: "#ffffff",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Kunci Benar
+                  </span>
+                )}
                 {local.options && local.options.length > 2 && (
                   <button
                     type="button"
                     onClick={() => {
+                      const nextCorrect = (local.correctAnswer ?? [])
+                        .filter((x) => x !== i)
+                        .map((x) => (x > i ? x - 1 : x));
                       const updated = {
                         ...local,
                         options: local.options!.filter((_, idx) => idx !== i),
-                        correctAnswer: (local.correctAnswer ?? [])
-                          .filter((x) => x !== i)
-                          .map((x) => (x > i ? x - 1 : x)),
+                        correctAnswer: nextCorrect.length > 0 ? nextCorrect : [0],
                       };
                       setLocal(updated);
                       onChange(updated);
                     }}
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      color: "var(--text-muted)",
-                      cursor: "pointer",
-                      padding: 4,
-                    }}
                     title="Hapus opsi"
+                    aria-label={`Hapus opsi ${letter}`}
+                    style={{ color: "var(--text-muted)", padding: 4 }}
                   >
                     <IconX size={14} />
                   </button>
@@ -716,81 +1307,73 @@ function QuestionEditor({
               </div>
             );
           })}
-          {local.options && local.options.length < 6 && (
-            <button
-              type="button"
-              onClick={() => {
-                const updated = {
-                  ...local,
-                  options: [...(local.options ?? []), ""],
-                };
-                setLocal(updated);
-                onChange(updated);
-              }}
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "var(--primary)",
-                fontSize: 12,
-                fontWeight: 600,
-                cursor: "pointer",
-                padding: "8px 0",
-                display: "flex",
-                alignItems: "center",
-                gap: 4,
-              }}
-            >
-              <IconPlus size={12} /> Tambah opsi (max 6)
-            </button>
-          )}
         </div>
       ) : (
-        <div>
-          <div
-            className="t-soft"
-            style={{ marginBottom: 8, fontSize: 12, fontWeight: 600 }}
-          >
-            Keyword (dengan bobot)
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text)" }}>
+              Kata Kunci Penilaian Otomatis (Membantu Saran Nilai)
+            </span>
+            {local.keywords && local.keywords.length < 10 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const updated = {
+                    ...local,
+                    keywords: [...(local.keywords ?? []), ""],
+                    keywordWeights: [...(local.keywordWeights ?? []), 1],
+                  };
+                  setLocal(updated);
+                  onChange(updated);
+                }}
+                style={{
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: "var(--primary)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+              >
+                <IconPlus size={13} /> Tambah Kata Kunci
+              </button>
+            )}
           </div>
+
           {local.keywords?.map((kw, i) => (
-            <div
-              key={i}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                marginBottom: 6,
-              }}
-            >
+            <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input
                 type="text"
                 className="form-control"
-                placeholder={`Keyword ${i + 1}`}
+                placeholder={`Kata kunci ${i + 1}, misal: KPK`}
                 value={kw}
+                maxLength={50}
                 onChange={(e) => {
-                  const newKws = [...(local.keywords ?? [])];
-                  newKws[i] = e.target.value;
-                  setLocal({ ...local, keywords: newKws });
+                  const kws = [...(local.keywords ?? [])];
+                  kws[i] = e.target.value;
+                  setLocal({ ...local, keywords: kws });
                 }}
                 onBlur={() => onChange(local)}
-                style={{ flex: 1, padding: "8px 12px" }}
+                style={{ flex: 1, minHeight: 40, padding: "8px 12px", fontSize: 14 }}
               />
               <select
-                className="form-control"
                 value={local.keywordWeights?.[i] ?? 1}
+                aria-label={`Bobot kata kunci ${i + 1}`}
                 onChange={(e) => {
-                  const newWeights = [...(local.keywordWeights ?? [])];
-                  newWeights[i] = parseInt(e.target.value);
-                  setLocal({ ...local, keywordWeights: newWeights });
+                  const weights = [...(local.keywordWeights ?? [])];
+                  weights[i] = parseInt(e.target.value, 10);
+                  const updated = { ...local, keywordWeights: weights };
+                  setLocal(updated);
+                  onChange(updated);
                 }}
-                onBlur={() => onChange(local)}
-                style={{ width: 70, padding: "8px" }}
+                className="form-control"
+                style={{ width: 96, minHeight: 40, padding: "6px 8px", fontSize: 13 }}
               >
-                <option value="1">+1</option>
-                <option value="2">+2</option>
-                <option value="3">+3</option>
-                <option value="4">+4</option>
-                <option value="5">+5</option>
+                {[1, 2, 3, 4, 5].map((w) => (
+                  <option key={w} value={w}>
+                    Bobot {w}
+                  </option>
+                ))}
               </select>
               {local.keywords && local.keywords.length > 1 && (
                 <button
@@ -806,90 +1389,56 @@ function QuestionEditor({
                     setLocal(updated);
                     onChange(updated);
                   }}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                    padding: 4,
-                  }}
+                  aria-label="Hapus kata kunci"
+                  style={{ color: "var(--text-muted)", padding: 6 }}
                 >
                   <IconX size={14} />
                 </button>
               )}
             </div>
           ))}
-          <button
-            type="button"
-            onClick={() => {
-              const updated = {
-                ...local,
-                keywords: [...(local.keywords ?? []), ""],
-                keywordWeights: [...(local.keywordWeights ?? []), 1],
-              };
-              setLocal(updated);
-              onChange(updated);
-            }}
-            style={{
-              background: "transparent",
-              border: "none",
-              color: "var(--primary)",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-              padding: "8px 0",
-              display: "flex",
-              alignItems: "center",
-              gap: 4,
-            }}
-          >
-            <IconPlus size={12} /> Tambah keyword (max 10)
-          </button>
         </div>
       )}
 
-      <div
-        style={{
-          marginTop: 12,
-          paddingTop: 12,
-          borderTop: "1px solid var(--border-soft)",
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-        }}
-      >
-        <label
+      {/* Pembahasan Soal (UX v6) */}
+      <div>
+        <div
           style={{
-            fontSize: 12,
-            color: "var(--text-soft)",
-            fontWeight: 600,
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 6,
+            flexWrap: "wrap",
           }}
         >
-          Poin:
-        </label>
-        <input
-          type="number"
-          min={1}
-          max={100}
+          <label
+            htmlFor={`expl-${question.id}`}
+            style={{ fontSize: 12, fontWeight: 700, color: "var(--info-ink)" }}
+          >
+            Pembahasan Soal untuk Anak (Opsional)
+          </label>
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            Ditampilkan setelah anak selesai mengerjakan
+          </span>
+        </div>
+        <textarea
+          id={`expl-${question.id}`}
           className="form-control"
-          value={local.points}
+          rows={2}
+          maxLength={1000}
+          placeholder="Misalnya: Samakan penyebutnya terlebih dahulu: 1/2 = 2/4, lalu jumlahkan 2/4 + 1/4 = 3/4."
+          value={local.explanation ?? ""}
           onChange={(e) =>
-            setLocal({
-              ...local,
-              points: Math.max(1, parseInt(e.target.value) || 10),
-            })
+            setLocal({ ...local, explanation: e.target.value || null })
           }
           onBlur={() => onChange(local)}
-          style={{ width: 80, padding: "6px 10px" }}
+          style={{
+            background: "#f0f9fa",
+            borderColor: "var(--info-border)",
+            fontSize: 14,
+          }}
         />
-        <button
-          type="button"
-          onClick={onClose}
-          className="btn btn-primary btn-sm"
-          style={{ width: "auto", marginLeft: "auto" }}
-        >
-          Selesai
-        </button>
       </div>
     </div>
   );

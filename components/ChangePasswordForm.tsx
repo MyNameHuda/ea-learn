@@ -15,8 +15,9 @@
  * as one generic banner.
  */
 import { useState, useTransition } from "react";
+import { signOut } from "next-auth/react";
 import { useToast } from "@/components/Toast";
-import { IconCheck, IconLock } from "@/components/Icon";
+import { IconCheck, IconLock, IconEye, IconEyeOff } from "@/components/Icon";
 
 type Errors = Partial<
   Record<"currentPassword" | "newPassword" | "confirmPassword" | "form", string>
@@ -26,6 +27,7 @@ export function ChangePasswordForm() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [visible, setVisible] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState(false);
   const [saving, startSave] = useTransition();
@@ -98,11 +100,11 @@ export function ChangePasswordForm() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      // Long enough to read the toast, short enough that nobody is left
-      // staring at a page whose session has already been invalidated.
+      // Long enough to read the toast, then sign out cleanly so NextAuth
+      // clears the stale session cookie before landing on /login.
       setTimeout(() => {
-        window.location.href = "/login?passwordChanged=1";
-      }, 1200);
+        void signOut({ callbackUrl: "/login?passwordChanged=1" });
+      }, 1000);
     });
   }
 
@@ -121,17 +123,42 @@ export function ChangePasswordForm() {
       >
         {label}
       </label>
-      <input
-        id={`cp-${key}`}
-        type="password"
-        className="form-control"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        autoComplete={autoComplete}
-        aria-invalid={Boolean(errors[key])}
-        aria-describedby={errors[key] ? `cp-${key}-err` : undefined}
-        style={errors[key] ? { borderColor: "var(--danger)" } : undefined}
-      />
+      <div style={{ position: "relative" }}>
+        <input
+          id={`cp-${key}`}
+          type={visible[key] ? "text" : "password"}
+          className="form-control"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          autoComplete={autoComplete}
+          aria-invalid={Boolean(errors[key])}
+          aria-describedby={errors[key] ? `cp-${key}-err` : undefined}
+          style={{
+            paddingRight: 44,
+            ...(errors[key] ? { borderColor: "var(--danger)" } : {}),
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => ({ ...v, [key]: !v[key] }))}
+          aria-label={visible[key] ? `Sembunyikan ${label.toLowerCase()}` : `Tampilkan ${label.toLowerCase()}`}
+          style={{
+            position: "absolute",
+            right: 4,
+            top: "50%",
+            transform: "translateY(-50%)",
+            width: 36,
+            height: 36,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            color: "var(--text-muted)",
+            borderRadius: 8,
+          }}
+        >
+          {visible[key] ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+        </button>
+      </div>
       {errors[key] && (
         <div
           id={`cp-${key}-err`}
@@ -217,7 +244,7 @@ export function ChangePasswordForm() {
         <div className="t-soft" style={{ fontSize: 12, lineHeight: 1.6 }}>
           {done ? (
             <span style={{ color: "var(--primary-ink)", fontWeight: 600 }}>
-              Password sudah diganti. Tetap masuk di perangkat ini.
+              Password berhasil diganti. Semua sesi dicabut, mengarahkan ke halaman masuk…
             </span>
           ) : (
             "Minimal 8 karakter. Campur huruf besar, huruf kecil, dan angka jauh lebih sulit ditebak."

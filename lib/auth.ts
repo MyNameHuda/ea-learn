@@ -128,7 +128,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!ipBudget.ok) return null;
 
         // Checked before any work is done, so a locked account costs no bcrypt.
-        const accountBudget = await peek(accountKey, perAccount, windowMs);
+        const accountBudget = await peek(accountKey, perAccount);
         if (!accountBudget.ok) return null;
 
         const user = await getUserByEmail(email);
@@ -206,6 +206,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
 
       session.user.id = id;
+      // Keep displayName & email fresh from the DB lookup we already performed,
+      // so pages and API routes do not need a redundant second getUserById().
+      session.user.name = user.displayName;
+      session.user.email = user.email;
       return session;
     },
   },

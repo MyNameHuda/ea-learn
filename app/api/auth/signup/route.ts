@@ -56,67 +56,75 @@ const schema = z
 type FieldKey = "displayName" | "email" | "password" | "confirmPassword";
 
 export async function POST(req: Request) {
-  // Signup is unauthenticated, so it is the cheapest place to manufacture
-  // accounts. Ten per hour per address is far above a real person and far
-  // below a spam run.
-  const budget = await hit(
-    KEYS.signupIp(clientIp(req)),
-    LIMITS.signup.perIp,
-    LIMITS.signup.windowMs,
-  );
-  if (!budget.ok) {
-    return NextResponse.json(
-      { error: "Terlalu banyak pendaftaran dari perangkat ini. Coba lagi nanti." },
-      { status: 429, headers: { "Retry-After": String(budget.retryAfter) } },
-    );
-  }
-
-  let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Permintaan harus berupa JSON." },
-      { status: 400 },
+    // Signup is unauthenticated, so it is the cheapest place to manufacture
+    // accounts. Ten per hour per address is far above a real person and far
+    // below a spam run.
+    const budget = await hit(
+      KEYS.signupIp(clientIp(req)),
+      LIMITS.signup.perIp,
+      LIMITS.signup.windowMs,
     );
-  }
-
-  const parsed = schema.safeParse(body);
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) {
-      const key = issue.path[0];
-      if (typeof key === "string" && !fieldErrors[key]) {
-        fieldErrors[key] = issue.message;
-      }
+    if (!budget.ok) {
+      return NextResponse.json(
+        { error: "Terlalu banyak pendaftaran dari perangkat ini. Coba lagi nanti." },
+        { status: 429, headers: { "Retry-After": String(budget.retryAfter) } },
+      );
     }
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Permintaan harus berupa JSON." },
+        { status: 400 },
+      );
+    }
+
+    const parsed = schema.safeParse(body);
+    if (!parsed.success) {
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0];
+        if (typeof key === "string" && !fieldErrors[key]) {
+          fieldErrors[key] = issue.message;
+        }
+      }
+      return NextResponse.json(
+        { error: "Periksa lagi isianmu.", fieldErrors },
+        { status: 400 },
+      );
+    }
+
+    const { displayName, email, password } = parsed.data;
+    const normalizedEmail = email.toLowerCase().trim();
+
+    // Hashed before the duplicate check, not after. Both branches have to pay
+    // for the same work or the response time becomes the oracle the 409 used to
+    // be: ~90 ms for an address that is free versus ~2 ms for one that is taken
+    // is just as readable as a status code. Hashing first costs one wasted hash
+    // on the rare duplicate and closes the channel completely.
+    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+
+    if (await getUserByEmail(normalizedEmail)) {
+      return NextResponse.json({ ok: true }, { status: 201 });
+    }
+
+    await createUser({
+      email: normalizedEmail,
+      passwordHash,
+      displayName: displayName.trim(),
+    });
+
+    return NextResponse.json({ ok: true }, { status: 201 });
+  } catch (e) {
+    console.error("[auth signup]", e);
     return NextResponse.json(
-      { error: "Periksa lagi isianmu.", fieldErrors },
-      { status: 400 },
+      { error: "Terjadi gangguan server saat membuat akun. Coba lagi." },
+      { status: 500 },
     );
   }
-
-  const { displayName, email, password } = parsed.data;
-  const normalizedEmail = email.toLowerCase().trim();
-
-  // Hashed before the duplicate check, not after. Both branches have to pay
-  // for the same work or the response time becomes the oracle the 409 used to
-  // be: ~90 ms for an address that is free versus ~2 ms for one that is taken
-  // is just as readable as a status code. Hashing first costs one wasted hash
-  // on the rare duplicate and closes the channel completely.
-  const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-
-  if (await getUserByEmail(normalizedEmail)) {
-    return NextResponse.json({ ok: true }, { status: 201 });
-  }
-
-  await createUser({
-    email: normalizedEmail,
-    passwordHash,
-    displayName: displayName.trim(),
-  });
-
-  return NextResponse.json({ ok: true }, { status: 201 });
 }
 
 export type { FieldKey };

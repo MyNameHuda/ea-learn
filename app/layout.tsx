@@ -1,22 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Outfit } from "next/font/google";
+import { Inter, Poppins } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
 
 /**
- * Type pairing (v4): Outfit for display, Inter for UI/body.
- *
- * v3 pointed both --font-sans and --font-display at the system stack, so
- * every heading rendered in Segoe UI / SF, the single biggest reason the
- * app read as generic rather than designed.
- *
- * Outfit over Poppins (the usual "friendly education" pick): Poppins' very
- * round counters read dated now, while Outfit keeps the friendly geometry
- * with tighter, more product-like spacing. Inter carries the body/UI text
- * because it stays legible at the 12-15px sizes this app uses heavily.
- *
- * Both self-host via next/font, so there is no external font request and
- * no layout shift.
+ * Type pairing (v6 — Warm Trustworthy Classroom):
+ * Poppins for headings/display, Inter for UI/body text.
+ * Both self-host via next/font so there is zero external request or layout shift.
  */
 const inter = Inter({
   subsets: ["latin"],
@@ -24,15 +14,18 @@ const inter = Inter({
   variable: "--font-inter",
 });
 
-const outfit = Outfit({
+const poppins = Poppins({
   subsets: ["latin"],
   display: "swap",
-  weight: ["500", "600", "700", "800"],
-  variable: "--font-outfit",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-poppins",
 });
 
 export const metadata: Metadata = {
-  title: "EaLearn: Buat soal latihan untuk anak, dalam 5 menit",
+  title: {
+    default: "EaLearn: Buat soal latihan untuk anak, dalam 5 menit",
+    template: "%s · EaLearn",
+  },
   description:
     "Cara tercepat orang tua bikin soal latihan untuk anaknya. Multiple choice & essay, share link, lihat hasil langsung.",
   applicationName: "EaLearn",
@@ -79,7 +72,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${inter.variable} ${outfit.variable}`}>
+    <html lang="id" className={`${inter.variable} ${poppins.variable}`}>
       <head>
         <link rel="manifest" href="/manifest.json" />
         <meta name="apple-mobile-web-app-capable" content="yes" />

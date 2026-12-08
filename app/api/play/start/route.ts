@@ -7,7 +7,8 @@ import { clientIp, hit, KEYS, LIMITS } from "@/lib/rate-limit";
 
 const schema = z.object({
   shareUuid: z.string().min(10),
-  childName: z.string().min(2).max(20),
+  childName: z.string().trim().min(2).max(20),
+  childAvatar: z.enum(["blue", "amber", "green", "teal"]).optional(),
 });
 
 export async function POST(req: Request) {
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
     const attempt = await createAttempt({
       quizId: quiz.id,
       childName: parsed.data.childName.trim(),
+      childAvatar: parsed.data.childAvatar ?? "blue",
     });
 
     return NextResponse.json({

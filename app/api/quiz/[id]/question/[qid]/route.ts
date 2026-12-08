@@ -4,11 +4,11 @@ import { auth } from "@/lib/auth";
 import { questionSchema, fieldErrorsOf } from "@/lib/question-schema";
 import {
   getQuizById,
-  getUserById,
   getQuestionById,
   deleteQuestion,
   updateQuestion,
 } from "@/lib/queries/data";
+import { deleteCloudinaryImageByUrl } from "@/lib/cloudinary";
 
 /**
  * The index of the correct answer must still point inside the options.
@@ -45,6 +45,9 @@ export async function DELETE(
       return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
     await deleteQuestion(qid);
+    if (q.imageUrl) {
+      await deleteCloudinaryImageByUrl(q.imageUrl);
+    }
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error("[delete question]", e);
@@ -99,9 +102,27 @@ export async function PATCH(
         { status: 400 },
       );
     }
+    if (
+      parsed.data.type === "essay" &&
+      parsed.data.keywords.length !== parsed.data.keywordWeights.length
+    ) {
+      return NextResponse.json(
+        { error: "keywords dan weights harus jumlah sama" },
+        { status: 400 },
+      );
+    }
 
     await updateQuestion(qid, parsed.data);
-    return NextResponse.json({ ok: true });  } catch (e) {
+    // Clean up previous Cloudinary image if it was removed or replaced.
+    if (
+      q.imageUrl &&
+      parsed.data.imageUrl !== undefined &&
+      parsed.data.imageUrl !== q.imageUrl
+    ) {
+      await deleteCloudinaryImageByUrl(q.imageUrl);
+    }
+    return NextResponse.json({ ok: true });
+  } catch (e) {
     console.error("[update question]", e);
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }

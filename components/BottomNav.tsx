@@ -2,63 +2,78 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { IconChart, IconHome, IconList, IconUser } from "@/components/Icon";
+import {
+  IconChart,
+  IconClipboard,
+  IconHome,
+  IconPlus,
+  IconUser,
+} from "@/components/Icon";
 
 /**
- * Primary navigation.
- *
- * v3 shipped four emoji (🏠 📝 📊 👤) and pointed two of them at routes that
- * do not exist, /dashboard/quizzes and /dashboard/stats were never
- * created, so tapping "Kuis" or "Statistik" 404'd. Both are folded into
- * /dashboard, which is where the quiz list and the attempt stats already
- * live (the dashboard renders "Kuis Aktif", "Akses cepat" and the stats
- * tiles). /quiz/new stays reachable through its own affordances.
- *
- * "Hasil" used to be `/dashboard#hasil`, an anchor that exists nowhere in
- * the app, so the item scrolled nowhere. It is a real page now: /hasil rolls
- * up every quiz the parent has shared, with attempts, averages and pass
- * counts, and drills into /quiz/<id>/results.
+ * Mobile bottom navigation bar (EaLearn v6):
+ * 4 balanced destinations + centered Warm Amber "+" create button.
+ * Hidden automatically on desktop (>=1024px) where ParentAppShell renders
+ * the left navigation sidebar.
  */
-const navItems = [
-  { href: "/dashboard", icon: IconHome, label: "Beranda" },
-  { href: "/quiz/new", icon: IconList, label: "Buat Kuis" },
-  { href: "/hasil", icon: IconChart, label: "Hasil" },
-  { href: "/profile", icon: IconUser, label: "Profil" },
-];
-
 export function BottomNav() {
-  const pathname = usePathname();
+  const pathname = usePathname() ?? "";
 
-  // "/hasil" and "/quiz/<id>/results" both mean "results", so match on the
-  // segment rather than with a bare startsWith on the exact href.
-  const isActive = (href: string) => {
-    if (href === "/hasil") {
-      const p = pathname ?? "";
-      return p === "/hasil" || p.startsWith("/quiz/") && p.includes("/results");
-    }
-    if (href === "/dashboard") return pathname === "/dashboard";
-    return pathname?.startsWith(href);
-  };
+  const isHome = pathname === "/dashboard";
+  const isHasil =
+    pathname === "/hasil" ||
+    (pathname.startsWith("/quiz/") && pathname.includes("/results"));
+  const isQuizzes =
+    pathname.startsWith("/quiz/") &&
+    !pathname.includes("/results") &&
+    pathname !== "/quiz/new";
+  const isProfile = pathname.startsWith("/profile");
 
   return (
-    <nav className="bottom-nav" aria-label="Navigasi utama">
-      {navItems.map((item) => {
-        const active = isActive(item.href);
-        const Icon = item.icon;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`nav-item ${active ? "active" : ""}`}
-            aria-current={active ? "page" : undefined}
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <Icon size={22} />
-            </span>
-            <span>{item.label}</span>
-          </Link>
-        );
-      })}
+    <nav className="bottom-nav-v6" aria-label="Navigasi utama">
+      <Link
+        href="/dashboard"
+        className={`bottom-nav-v6__item ${isHome ? "active" : ""}`}
+        aria-current={isHome ? "page" : undefined}
+      >
+        <IconHome size={20} />
+        <span>Beranda</span>
+      </Link>
+
+      <Link
+        href="/hasil"
+        className={`bottom-nav-v6__item ${isHasil ? "active" : ""}`}
+        aria-current={isHasil ? "page" : undefined}
+      >
+        <IconChart size={20} />
+        <span>Hasil</span>
+      </Link>
+
+      <Link
+        href="/quiz/new"
+        className="bottom-nav-v6__fab"
+        aria-label="Buat kuis baru"
+        title="Buat Kuis Baru"
+      >
+        <IconPlus size={22} />
+      </Link>
+
+      <Link
+        href="/dashboard#daftar-kuis"
+        className={`bottom-nav-v6__item ${isQuizzes ? "active" : ""}`}
+      >
+        <IconClipboard size={20} />
+        <span>Kuis</span>
+      </Link>
+
+      <Link
+        href="/profile"
+        className={`bottom-nav-v6__item ${isProfile ? "active" : ""}`}
+        aria-current={isProfile ? "page" : undefined}
+      >
+        <IconUser size={20} />
+        <span>Profil</span>
+      </Link>
     </nav>
   );
 }

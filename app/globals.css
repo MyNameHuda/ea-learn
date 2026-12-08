@@ -1,79 +1,75 @@
 @import "tailwindcss";
 
 /* ==========================================================================
-   EaLearn Design System v5
-   Logo-derived identity: navy #1b3663 / blue #317ad8 / amber #f6c24a.
-   WCAG AA contrast (verified, see .shot-tmp/check-contrast.mjs),
-   44px touch targets, Outfit + Inter type pairing, defined z-index scale.
+   EaLearn Design System v6 — "Warm Trustworthy Classroom"
+   Brand: Royal Blue #2558B0 / Deep Navy #1B3663 / Warm Amber #F5B731
+   Child Focus Canvas: Night-Sky #162C52 + High-Contrast White Reading Cards
+   WCAG AA+ contrast, 44px touch targets, Poppins + Inter type pairing, 4px grid.
    ========================================================================== */
 
 :root {
-  /* ── Brand ──────────────────────────────────────────────────────────
-     Two tiers per hue:
-       *-soft  = surface / fill (large areas, never carries body text)
-       *-ink   = accessible text/icon colour (>= 4.5:1 on --bg / --card)
-     v3 used one value for both, which is why --text-muted sat at 2.75:1
-     and --accent at 2.08:1, both unreadable as text.
-
-     Palette note: the logo's own blue #317ad8 is 4.28:1 on white, which fails
-     AA for the 14px bold label inside .btn-primary. So --primary is the brand
-     blue pushed one step deeper (#2a63b8, 5.87:1) and #317ad8 survives as the
-     decorative --brand-blue for gradients. The logo navy is --primary-ink.
-  */
-  --primary: #2a63b8;
-  --primary-dark: #1f4f96;
+  --primary: #2558b0;
+  --primary-dark: #1b3663;
   --primary-light: #7fb0ec;
-  --primary-soft: #e6f0fc;
+  --primary-soft: #ebf2fe;
   --primary-ink: #1b3663;
 
-  --brand-blue: #317ad8;
+  --brand-blue: #3b82f6;
   --brand-navy: #1b3663;
-  --brand-amber: #f6c24a;
+  --brand-amber: #f5b731;
 
-  --accent: #f6c24a;
-  --accent-dark: #d9a233;
-  --accent-soft: #fdf3e0;
-  --accent-ink: #8a6313;
+  /* Child Night-Sky surfaces */
+  --sky-bg: #162c52;
+  --sky-deep: #102242;
+  --sky-card: #1e3a69;
+  --sky-tile: #24467d;
+  --sky-border: #345894;
+  --sky-muted: #c7d8f4;
+  --sky-soft: #9eb6df;
 
-  /* Teal, so "info" does not read as a second brand blue. */
-  --info: #1f7a8c;
-  --info-soft: #e0f2f5;
-  --info-ink: #14586a;
+  --accent: #f5b731;
+  --accent-dark: #d99b18;
+  --accent-soft: #fef6e2;
+  --accent-ink: #7c5006;
+  --accent-on-solid: #4a2500;
+  --accent-border: #f2d492;
 
-  --warning: #e08a2e;
-  --warning-soft: #fdf0dc;
-  --warning-ink: #8a5310;
+  --info: #1a7588;
+  --info-soft: #e3f4f7;
+  --info-ink: #115261;
+  --info-border: #b5dde6;
 
-  --danger: #c0392f;
-  --danger-dark: #9d2c24;
-  --danger-soft: #fce9e7;
-  --danger-ink: #8f2a22;
+  --warning: #b8620a;
+  --warning-soft: #fef2e2;
+  --warning-ink: #7f4105;
 
-  /* Deliberately green and NOT the brand colour: "Benar" must be
-     distinguishable from the primary action, and a kid scanning a quiz page
-     should not have to wonder whether green means brand or correct. */
-  --success: #1f7a4a;
-  --success-soft: #e4f4ec;
-  --success-ink: #1a6840;
+  --danger: #c9362c;
+  --danger-dark: #941f17;
+  --danger-soft: #fdecec;
+  --danger-ink: #941f17;
+  --danger-border: #f4c3c0;
 
-  /* ── Surfaces ───────────────────────────────────────────────────
-     Cooled off cream. The old warm #f7f9fc was tuned for a sage brand and
-     made every new blue surface look muddy against it. */
-  --bg: #f7f9fc;
-  --bg-soft: #eef2f8;
+  --success: #18794e;
+  --success-soft: #e6f6ee;
+  --success-ink: #115c3a;
+  --success-border: #b7e4ce;
+
+  /* ── Surfaces ─────────────────────────────────────────────────── */
+  --bg: #f6f8fc;
+  --bg-soft: #edf2f9;
   --bg-pure: #ffffff;
   --card: #ffffff;
-  --card-soft: #f6f9fd;
-  --card-tint: #eaf1fa;
+  --card-soft: #f6f8fc;
+  --card-tint: #ebf2fe;
 
   /* ── Text ──────────────────────────────────────────────────────── */
-  --text: #16202e;
-  --text-soft: #48566a;
-  --text-muted: #5d6b7f;
+  --text: #141f33;
+  --text-soft: #4a5872;
+  --text-muted: #5e6d87;
 
   /* ── Lines ─────────────────────────────────────────────────────── */
-  --border: #bcc8db;
-  --border-soft: #e6ecf4;
+  --border: #dce4f0;
+  --border-soft: #e2e8f2;
 
   /* ── Shape ─────────────────────────────────────────────────────── */
   --radius-sm: 10px;
@@ -82,52 +78,37 @@
   --radius-xl: 28px;
   --radius-pill: 999px;
 
-  /* Layered, low-alpha shadows read as depth. The base is now a cool navy
-     matching --text, so surfaces sit on the same hue as the palette instead
-     of the brown cast v3 carried. */
-  --shadow-xs: 0 1px 2px rgba(22, 32, 46, 0.05);
-  --shadow-sm: 0 1px 3px rgba(22, 32, 46, 0.06), 0 1px 2px rgba(22, 32, 46, 0.04);
-  --shadow: 0 4px 12px rgba(22, 32, 46, 0.07), 0 1px 3px rgba(22, 32, 46, 0.05);
-  --shadow-lg: 0 12px 32px rgba(22, 32, 46, 0.1), 0 2px 8px rgba(22, 32, 46, 0.06);
-  --shadow-glow: 0 0 0 4px rgba(42, 99, 184, 0.18);
+  /* Neutral elevation shadows */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow: 0 4px 12px rgba(0, 0, 0, 0.07), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.1), 0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-glow: 0 0 0 4px rgba(37, 88, 176, 0.18);
 
-  /* Focus ring (a11y) */
-  --focus-ring: 0 0 0 3px rgba(49, 122, 216, 0.4);
+  --focus-ring: 0 0 0 3px rgba(37, 88, 176, 0.32);
 
-  /* ── Z-index scale (v3 used 5 / 10 / 1000 at random) ───────────── */
   --z-base: 1;
   --z-sticky: 10;
   --z-dropdown: 20;
   --z-modal: 30;
   --z-toast: 50;
 
-  /* ── Type scale ──────────────────────────────────────────────────
-     v3 bottomed out at 11px with a 14px body. Body is now 15px and the
-     floor is 12px, which clears legibility on low-DPI phones.
-  */
   --fs-xs: 12px;
-  --fs-sm: 13.5px;
+  --fs-sm: 14px;
   --fs-md: 15px;
-  --fs-lg: 17px;
-  --fs-xl: 19px;
-  --fs-2xl: 23px;
-  --fs-3xl: 29px;
-  --fs-4xl: 37px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 28px;
+  --fs-4xl: 36px;
   --fs-5xl: 48px;
 
-  /* Named *-stack so @theme can reference them without shadowing the
-     :root definition. Writing `@theme inline { --font-sans: var(--font-sans) }`
-     looks equivalent but is a cycle: Tailwind re-emits the @theme value into
-     :root, the variable resolves to itself, and font-family silently falls
-     back to the browser default. The body rendered in Segoe UI that way
-     while --font-display kept working. */
   --font-inter-stack: var(--font-inter), ui-sans-serif, system-ui,
     -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-display-stack: var(--font-outfit), var(--font-inter-stack);
+  --font-display-stack: var(--font-poppins), var(--font-inter-stack);
   --font-sans: var(--font-inter-stack);
   --font-display: var(--font-display-stack);
 
-  /* ── Spacing ───────────────────────────────────────────────────── */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -136,12 +117,10 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* ── Touch target (WCAG 2.5.5 / skill min 44x44) ───────────────── */
   --tap: 44px;
 
-  /* ── Layout ────────────────────────────────────────────────────── */
   --shell-max: 480px;
-  --shell-wide: 1200px;
+  --shell-wide: 1240px;
 }
 
 @theme inline {
@@ -419,11 +398,12 @@ a:focus-visible {
 }
 .btn-accent {
   background: var(--accent);
-  color: var(--text);
+  color: var(--accent-on-solid);
+  font-weight: 700;
 }
 .btn-accent:hover:not(:disabled) {
   background: var(--accent-dark);
-  color: #fff;
+  color: var(--accent-on-solid);
 }
 .btn-danger {
   background: var(--danger);
@@ -763,8 +743,8 @@ textarea.form-control { resize: vertical; min-height: 96px; line-height: 1.55; }
 
 /* Inverted-on-dark contexts: the navy cap disappears against a dark panel, so
    the artwork is dropped onto a light rounded plate. Only used where the
-   surrounding surface is dark. */
-.brand-logo-on-dark .logo-mark {
+   surrounding surface is dark. Note: both classes sit on the same <div>. */
+.logo-mark.brand-logo-on-dark {
   background: rgba(255, 255, 255, 0.92);
   border-radius: 10px;
   padding: 3px;
@@ -1291,4 +1271,502 @@ textarea.form-control { resize: vertical; min-height: 96px; line-height: 1.55; }
 @keyframes shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
+}
+
+/* ==========================================================================
+   EALEARN v6 LAYOUTS & COMPONENTS (Matched to FigCraft Redesign)
+   ========================================================================== */
+
+/* ── Parent App Shell (Desktop Left Sidebar >=1024px, Mobile Bottom Bar) ── */
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.app-sidebar {
+  display: none;
+}
+
+.app-main {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 20px 16px 96px;
+}
+
+.app-mobile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-soft);
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+}
+
+@media (min-width: 1024px) {
+  .app-shell {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .app-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 264px;
+    flex-shrink: 0;
+    background: var(--card);
+    border-right: 1px solid var(--border-soft);
+    padding: 24px 20px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .app-mobile-bar {
+    display: none;
+  }
+  .app-main {
+    padding: 32px 36px 48px;
+    max-width: 1220px;
+    margin: 0 auto;
+  }
+}
+
+.sidebar-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-soft);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.sidebar-nav-link:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+.sidebar-nav-link.active {
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 700;
+}
+
+/* ── Mobile Bottom Bar v6 (4 tabs + centered Amber + CTA) ── */
+.bottom-nav-v6 {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid var(--border-soft);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  padding: 6px 8px max(8px, env(safe-area-inset-bottom));
+  z-index: var(--z-sticky);
+}
+.bottom-nav-v6__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 10px;
+  transition: color 0.15s ease;
+}
+.bottom-nav-v6__item.active {
+  color: var(--primary);
+  font-weight: 700;
+}
+.bottom-nav-v6__fab {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-on-solid);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.bottom-nav-v6__fab:hover {
+  background: var(--accent-dark);
+  transform: translateY(-1px);
+}
+@media (min-width: 1024px) {
+  .bottom-nav-v6 {
+    display: none;
+  }
+}
+
+/* ── Landing Page v6 ── */
+.landing-nav {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-soft);
+}
+.landing-nav__inner {
+  max-width: var(--shell-wide);
+  margin: 0 auto;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.landing-nav__links {
+  display: none;
+  align-items: center;
+  gap: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+@media (min-width: 768px) {
+  .landing-nav__links {
+    display: flex;
+  }
+}
+.landing-hero-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 32px;
+  align-items: center;
+}
+@media (min-width: 1024px) {
+  .landing-hero-grid {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 48px;
+  }
+}
+.landing-bento-3 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+@media (min-width: 768px) {
+  .landing-bento-3 {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+  }
+}
+
+/* ── Auth Split Screen v6 (Desktop Split / Mobile Focused Card) ── */
+.auth-split {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr;
+  background: var(--bg);
+}
+.auth-split__brand {
+  display: none;
+}
+.auth-split__form-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px 40px;
+}
+.auth-split__card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--card);
+  border: 1px solid var(--border-soft);
+  border-radius: 24px;
+  padding: 28px 24px;
+  box-shadow: var(--shadow);
+}
+@media (min-width: 1024px) {
+  .auth-split {
+    grid-template-columns: 1fr 1fr;
+  }
+  .auth-split__brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background: var(--brand-navy);
+    color: #ffffff;
+    padding: 48px 56px;
+  }
+  .auth-split__form-col {
+    padding: 48px;
+  }
+  .auth-split__card {
+    padding: 36px 32px;
+  }
+  .auth-mobile-logo {
+    display: none !important;
+  }
+}
+
+/* ── Dashboard & Analytics Grids v6 ── */
+.kpi-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+@media (min-width: 900px) {
+  .kpi-grid-4 {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+}
+
+.quiz-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+@media (min-width: 768px) {
+  .quiz-grid-2 {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+  }
+}
+
+.analytics-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+}
+@media (min-width: 1024px) {
+  .analytics-grid-2 {
+    grid-template-columns: 1.45fr 1fr;
+  }
+}
+
+.share-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .share-grid-2 {
+    grid-template-columns: 380px 1fr;
+  }
+}
+
+.review-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+  align-items: start;
+}
+@media (min-width: 1024px) {
+  .review-grid-2 {
+    grid-template-columns: 0.92fr 1.08fr;
+  }
+}
+
+/* ── Split-Pane Quiz Editor v6 ── */
+.editor-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.editor-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  background: var(--card);
+  border-bottom: 1px solid var(--border-soft);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.editor-split {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.editor-sidebar {
+  display: none;
+}
+.editor-mobile-pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 16px 4px;
+  scrollbar-width: none;
+}
+.editor-mobile-pills::-webkit-scrollbar {
+  display: none;
+}
+.editor-canvas {
+  flex: 1;
+  padding: 16px 16px 96px;
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+}
+.editor-mobile-bottom {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--card);
+  border-top: 1px solid var(--border-soft);
+  padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  z-index: var(--z-sticky);
+}
+@media (min-width: 1024px) {
+  .editor-toolbar {
+    padding: 14px 24px;
+  }
+  .editor-split {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .editor-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 320px;
+    flex-shrink: 0;
+    background: var(--card);
+    border-right: 1px solid var(--border-soft);
+    padding: 20px;
+    position: sticky;
+    top: 69px;
+    height: calc(100vh - 69px);
+    overflow-y: auto;
+  }
+  .editor-mobile-pills,
+  .editor-mobile-bottom {
+    display: none;
+  }
+  .editor-canvas {
+    padding: 28px 36px 48px;
+  }
+}
+
+/* ── Child Night-Sky Experience v6 (Mobile + Tablet Landscape) ── */
+.play-sky-page {
+  min-height: 100vh;
+  background: var(--sky-bg);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+.play-reading-card {
+  background: #ffffff;
+  color: var(--text);
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+@media (min-width: 768px) {
+  .play-reading-card {
+    padding: 28px;
+  }
+}
+
+.play-tablet-layout {
+  min-height: 100vh;
+  background: var(--sky-bg);
+  color: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+.play-tablet-sidebar {
+  display: none;
+}
+.play-mobile-hud {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px 0;
+}
+.play-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px 16px 24px;
+  gap: 16px;
+}
+.play-options-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 900px) {
+  .play-tablet-layout {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .play-tablet-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    width: 280px;
+    flex-shrink: 0;
+    background: var(--sky-deep);
+    padding: 24px 20px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .play-mobile-hud {
+    display: none;
+  }
+  .play-stage {
+    padding: 32px 40px;
+    max-width: 860px;
+    margin: 0 auto;
+    width: 100%;
+    justify-content: center;
+    gap: 24px;
+  }
+  .play-options-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+}
+
+/* ── Print support for QR Code Card ── */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body, html {
+    background: #ffffff !important;
+  }
+  .print-qr-card {
+    box-shadow: none !important;
+    border: 1px solid #dce4f0 !important;
+    margin: 0 auto !important;
+    max-width: 420px !important;
+  }
 }

@@ -14,6 +14,10 @@ import type { UserRow } from "@/lib/queries";
 import { SettingsShell } from "@/components/SettingsShell";
 import { ChangePasswordForm } from "@/components/ChangePasswordForm";
 import { ContactSupport } from "@/components/ContactSupport";
+import {
+  EditProfileForm,
+  DeleteAccountSection,
+} from "@/components/AccountProfileForms";
 import { IconMail } from "@/components/Icon";
 
 export function AkunInfo({ user }: { user: UserRow }) {
@@ -25,7 +29,7 @@ export function AkunInfo({ user }: { user: UserRow }) {
   return (
     <SettingsShell
       title="Akun & Keamanan"
-      subtitle="Email yang dipakai untuk masuk, dan passwordnya."
+      subtitle="Nama tampilan, email masuk, password, dan pengelolaan akun."
     >
       <div
         className="card"
@@ -65,6 +69,11 @@ export function AkunInfo({ user }: { user: UserRow }) {
       </div>
 
       <h3 className="h-section" style={{ marginBottom: 8 }}>
+        Profil
+      </h3>
+      <EditProfileForm initialName={user.displayName} />
+
+      <h3 className="h-section" style={{ marginBottom: 8 }}>
         Password
       </h3>
       <p className="t-soft" style={{ fontSize: 12, marginBottom: 12, lineHeight: 1.6 }}>
@@ -72,12 +81,14 @@ export function AkunInfo({ user }: { user: UserRow }) {
       </p>
       <ChangePasswordForm />
 
-      <div style={{ marginTop: 4 }}>
+      <div style={{ marginTop: 16 }}>
         <ContactSupport
           title="Lupa password?"
           note="Belum ada reset otomatis, jadi kami bantu manual. Sebutkan email akun kamu, nanti developer atur ulang passwordnya."
         />
       </div>
+
+      <DeleteAccountSection />
     </SettingsShell>
   );
 }

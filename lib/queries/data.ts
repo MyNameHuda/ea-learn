@@ -10,7 +10,6 @@ import {
   type QuizRow,
   type QuestionRow,
   type AttemptRow,
-  type AnswerRow,
   type AgeRange,
   type QuestionType,
   mapUser,
@@ -91,6 +90,200 @@ export async function listQuizzes(userId: string): Promise<QuizRow[]> {
   return rows.map(mapQuiz);
 }
 
+export type QuizWithStatsRow = QuizRow & {
+  questionCount: number;
+  attemptCount: number;
+  avgPct: number | null;
+  passCount: number;
+  gradedCount: number;
+  pendingEssayCount: number;
+};
+
+/**
+ * Single-query dashboard listing: fetches all quizzes for a parent along with
+ * question, attempt, score, and pending essay review counts.
+ */
+export async function listQuizzesWithStats(userId: string): Promise<QuizWithStatsRow[]> {
+  const rows = await allRows<Record<string, unknown>>(
+    `SELECT q.*,
+            (SELECT COUNT(*) FROM questions qs WHERE qs.quiz_id = q.id) AS question_count,
+            (SELECT COUNT(*) FROM attempts a WHERE a.quiz_id = q.id AND a.submitted_at IS NOT NULL) AS attempt_count,
+            (SELECT COUNT(*) FROM attempts a WHERE a.quiz_id = q.id AND a.status = 'graded') AS graded_count,
+            (SELECT AVG(CAST(a.total_score AS REAL) / NULLIF(a.max_score, 0) * 100)
+               FROM attempts a WHERE a.quiz_id = q.id AND a.status = 'graded') AS avg_pct,
+            (SELECT COUNT(*) FROM attempts a
+              WHERE a.quiz_id = q.id AND a.status = 'graded'
+                AND CAST(a.total_score AS REAL) / NULLIF(a.max_score, 0) * 100 >= COALESCE(q.pass_threshold, 70)) AS pass_count,
+            (SELECT COUNT(*) FROM answers ans
+               JOIN attempts a ON a.id = ans.attempt_id
+               JOIN questions qs ON qs.id = ans.question_id
+              WHERE a.quiz_id = q.id
+                AND a.submitted_at IS NOT NULL
+                AND qs.type = 'essay'
+                AND ans.final_score IS NULL) AS pending_essay_count
+     FROM quizzes q
+     WHERE q.user_id = ?
+     ORDER BY q.updated_at DESC`,
+    [userId],
+  );
+  return rows.map((r) => ({
+    ...mapQuiz(r),
+    questionCount: Number(r.question_count ?? 0),
+    attemptCount: Number(r.attempt_count ?? 0),
+    gradedCount: Number(r.graded_count ?? 0),
+    avgPct: r.avg_pct != null ? Math.round(Number(r.avg_pct)) : null,
+    passCount: Number(r.pass_count ?? 0),
+    pendingEssayCount: Number(r.pending_essay_count ?? 0),
+  }));
+}
+
+export type ParentSidebarSummary = {
+  pendingEssayCount: number;
+  firstPending: {
+    attemptId: string;
+    quizId: string;
+    quizTitle: string;
+    childName: string;
+  } | null;
+  childrenProgress: Array<{
+    name: string;
+    avgPct: number | null;
+    attemptCount: number;
+  }>;
+};
+
+export async function getParentSidebarSummary(userId: string): Promise<ParentSidebarSummary> {
+  const [pendingRows, childRows] = await Promise.all([
+    allRows<Record<string, unknown>>(
+      `SELECT a.id AS attempt_id, q.id AS quiz_id, q.title AS quiz_title, a.child_name,
+              COUNT(ans.id) AS pending_count
+         FROM answers ans
+         JOIN attempts a ON a.id = ans.attempt_id
+         JOIN quizzes q ON q.id = a.quiz_id
+         JOIN questions qs ON qs.id = ans.question_id
+        WHERE q.user_id = ?
+          AND a.submitted_at IS NOT NULL
+          AND qs.type = 'essay'
+          AND ans.final_score IS NULL
+        GROUP BY a.id, q.id, q.title, a.child_name, a.submitted_at
+        ORDER BY a.submitted_at DESC`,
+      [userId],
+    ),
+    allRows<Record<string, unknown>>(
+      `SELECT a.child_name,
+              COUNT(*) AS attempt_count,
+              AVG(CASE WHEN a.status = 'graded' AND a.max_score > 0
+                       THEN CAST(a.total_score AS REAL) / a.max_score * 100
+                       ELSE NULL END) AS avg_pct
+         FROM attempts a
+         JOIN quizzes q ON q.id = a.quiz_id
+        WHERE q.user_id = ? AND a.submitted_at IS NOT NULL
+        GROUP BY a.child_name
+        ORDER BY MAX(a.submitted_at) DESC
+        LIMIT 6`,
+      [userId],
+    ),
+  ]);
+
+  const pendingEssayCount = pendingRows.reduce(
+    (sum, r) => sum + Number(r.pending_count ?? 0),
+    0,
+  );
+  const first = pendingRows[0];
+
+  return {
+    pendingEssayCount,
+    firstPending: first
+      ? {
+          attemptId: first.attempt_id as string,
+          quizId: first.quiz_id as string,
+          quizTitle: first.quiz_title as string,
+          childName: first.child_name as string,
+        }
+      : null,
+    childrenProgress: childRows.map((r) => ({
+      name: r.child_name as string,
+      attemptCount: Number(r.attempt_count ?? 0),
+      avgPct: r.avg_pct != null ? Math.round(Number(r.avg_pct)) : null,
+    })),
+  };
+}
+
+export type ParentAnalyticsAttempt = {
+  id: string;
+  quizId: string;
+  quizTitle: string;
+  subject: string | null;
+  ageRange: string;
+  childName: string;
+  totalScore: number | null;
+  maxScore: number;
+  pct: number | null;
+  passThreshold: number;
+  status: string;
+  submittedAt: string | null;
+  pendingEssays: number;
+};
+
+export async function listParentAnalyticsAttempts(
+  userId: string,
+): Promise<ParentAnalyticsAttempt[]> {
+  const rows = await allRows<Record<string, unknown>>(
+    `SELECT a.id, a.quiz_id, q.title AS quiz_title, q.subject, q.age_range,
+            COALESCE(q.pass_threshold, 70) AS pass_threshold,
+            a.child_name, a.total_score, a.max_score, a.status, a.submitted_at,
+            (SELECT COUNT(*) FROM answers ans
+               JOIN questions qs ON qs.id = ans.question_id
+              WHERE ans.attempt_id = a.id
+                AND qs.type = 'essay'
+                AND ans.final_score IS NULL) AS pending_essays
+       FROM attempts a
+       JOIN quizzes q ON q.id = a.quiz_id
+      WHERE q.user_id = ? AND a.submitted_at IS NOT NULL
+      ORDER BY a.submitted_at DESC`,
+    [userId],
+  );
+  return rows.map((r) => {
+    const total = r.total_score != null ? Number(r.total_score) : null;
+    const max = Number(r.max_score ?? 0);
+    const pct = total != null && max > 0 ? Math.round((total / max) * 100) : null;
+    return {
+      id: r.id as string,
+      quizId: r.quiz_id as string,
+      quizTitle: r.quiz_title as string,
+      subject: (r.subject as string) ?? null,
+      ageRange: r.age_range as string,
+      childName: r.child_name as string,
+      totalScore: total,
+      maxScore: max,
+      pct,
+      passThreshold: Number(r.pass_threshold ?? 70),
+      status: r.status as string,
+      submittedAt: (r.submitted_at as string) ?? null,
+      pendingEssays: Number(r.pending_essays ?? 0),
+    };
+  });
+}
+
+export async function listQuizQuestionImageUrls(quizId: string): Promise<string[]> {
+  const rows = await allRows<{ image_url: string }>(
+    `SELECT image_url FROM questions WHERE quiz_id = ? AND image_url IS NOT NULL`,
+    [quizId],
+  );
+  return rows.map((r) => r.image_url);
+}
+
+export async function listUserQuestionImageUrls(userId: string): Promise<string[]> {
+  const rows = await allRows<{ image_url: string }>(
+    `SELECT qs.image_url
+     FROM questions qs
+     JOIN quizzes q ON q.id = qs.quiz_id
+     WHERE q.user_id = ? AND qs.image_url IS NOT NULL`,
+    [userId],
+  );
+  return rows.map((r) => r.image_url);
+}
+
 export async function getQuizById(id: string): Promise<QuizRow | null> {
   const row = await getRow<Record<string, unknown>>(
     `SELECT * FROM quizzes WHERE id = ?`,
@@ -157,7 +350,7 @@ export async function getAttemptStats(
     [quizId],
   );
   const avgRow = await getRow<{ a: number | null }>(
-    `SELECT AVG(CAST(total_score AS REAL) / max_score * 100) as a
+    `SELECT AVG(CAST(total_score AS REAL) / NULLIF(max_score, 0) * 100) as a
      FROM attempts WHERE quiz_id = ? AND status = 'graded'`,
     [quizId],
   );
@@ -190,7 +383,7 @@ export type AttemptBreakdown = {
 
 export async function getQuizAttemptBreakdowns(quizId: string): Promise<AttemptBreakdown[]> {
   return (await allRows<Record<string, unknown>>(
-    `SELECT a.attempt_id AS attemptId,
+    `SELECT a.attempt_id AS attempt_id,
             COUNT(*) AS answered,
             SUM(CASE WHEN COALESCE(a.final_score, a.auto_score, 0) > 0
                      THEN 1 ELSE 0 END) AS correct
@@ -200,7 +393,7 @@ export async function getQuizAttemptBreakdowns(quizId: string): Promise<AttemptB
      GROUP BY a.attempt_id`,
     [quizId],
   )).map((r) => ({
-    attemptId: r.attemptId as string,
+    attemptId: r.attempt_id as string,
     answered: Number(r.answered ?? 0),
     correct: Number(r.correct ?? 0),
   }));
@@ -226,11 +419,11 @@ export type QuestionPerformance = {
 
 export async function getQuizQuestionPerformance(quizId: string): Promise<QuestionPerformance[]> {
   return (await allRows<Record<string, unknown>>(
-    `SELECT q.id AS questionId,
+    `SELECT q.id AS question_id,
             q.prompt,
             q.type,
             q.points,
-            q.order_index AS orderIndex,
+            q.order_index AS order_index,
             COUNT(a.question_id) AS answered,
             COALESCE(SUM(CASE WHEN COALESCE(a.final_score, a.auto_score, 0) > 0
                               THEN 1 ELSE 0 END), 0) AS correct
@@ -239,18 +432,18 @@ export async function getQuizQuestionPerformance(quizId: string): Promise<Questi
        SELECT ans.question_id, ans.final_score, ans.auto_score
        FROM answers ans
        JOIN attempts t ON t.id = ans.attempt_id
-       WHERE t.quiz_id = ?
+       WHERE t.quiz_id = ? AND t.submitted_at IS NOT NULL
      ) a ON a.question_id = q.id
      WHERE q.quiz_id = ?
      GROUP BY q.id
      ORDER BY q.order_index`,
     [quizId, quizId],
   )).map((r) => ({
-    questionId: r.questionId as string,
+    questionId: r.question_id as string,
     prompt: r.prompt as string,
     type: r.type as string,
     points: Number(r.points ?? 0),
-    orderIndex: Number(r.orderIndex ?? 0),
+    orderIndex: Number(r.order_index ?? 0),
     answered: Number(r.answered ?? 0),
     correct: Number(r.correct ?? 0),
   }));
@@ -270,8 +463,10 @@ export type QuizResultRollup = {
   subject: string | null;
   ageRange: string;
   status: string;
+  passThreshold: number;
   attempts: number;
   gradedCount: number;
+  pendingEssayCount: number;
   latestChild: string | null;
   latestPct: number | null;
   latestAt: string | null;
@@ -282,32 +477,36 @@ export type QuizResultRollup = {
 export async function listQuizResultsRollup(userId: string): Promise<QuizResultRollup[]> {
   const rows = await allRows<Record<string, unknown>>(
     `SELECT q.id, q.title, q.subject, q.age_range, q.status,
+            COALESCE(q.pass_threshold, 70) AS pass_threshold,
             (SELECT COUNT(*) FROM attempts a
               WHERE a.quiz_id = q.id AND a.submitted_at IS NOT NULL) AS attempts,
             (SELECT COUNT(*) FROM attempts a
-              WHERE a.quiz_id = q.id AND a.status = 'graded') AS gradedCount,
+              WHERE a.quiz_id = q.id AND a.status = 'graded') AS graded_count,
+            (SELECT COUNT(*) FROM answers ans
+               JOIN attempts a ON a.id = ans.attempt_id
+               JOIN questions qs ON qs.id = ans.question_id
+              WHERE a.quiz_id = q.id
+                AND a.submitted_at IS NOT NULL
+                AND qs.type = 'essay'
+                AND ans.final_score IS NULL) AS pending_essay_count,
             (SELECT a.child_name FROM attempts a
               WHERE a.quiz_id = q.id AND a.submitted_at IS NOT NULL
-              ORDER BY a.submitted_at DESC LIMIT 1) AS latestChild,
+              ORDER BY a.submitted_at DESC LIMIT 1) AS latest_child,
             (SELECT a.submitted_at FROM attempts a
               WHERE a.quiz_id = q.id AND a.submitted_at IS NOT NULL
-              ORDER BY a.submitted_at DESC LIMIT 1) AS latestAt,
-            (SELECT CAST(a.total_score AS REAL) / a.max_score * 100
+              ORDER BY a.submitted_at DESC LIMIT 1) AS latest_at,
+            (SELECT CAST(a.total_score AS REAL) / NULLIF(a.max_score, 0) * 100
               FROM attempts a
               WHERE a.quiz_id = q.id AND a.submitted_at IS NOT NULL
-              ORDER BY a.submitted_at DESC LIMIT 1) AS latestPct,
-            (SELECT AVG(CAST(a.total_score AS REAL) / a.max_score * 100)
+              ORDER BY a.submitted_at DESC LIMIT 1) AS latest_pct,
+            (SELECT AVG(CAST(a.total_score AS REAL) / NULLIF(a.max_score, 0) * 100)
               FROM attempts a
-              WHERE a.quiz_id = q.id AND a.status = 'graded') AS avgPct,
+              WHERE a.quiz_id = q.id AND a.status = 'graded') AS avg_pct,
             (SELECT COUNT(*) FROM attempts a
               WHERE a.quiz_id = q.id AND a.status = 'graded'
-                AND CAST(a.total_score AS REAL) / a.max_score * 100 >= 70) AS passCount
+                AND CAST(a.total_score AS REAL) / NULLIF(a.max_score, 0) * 100 >= COALESCE(q.pass_threshold, 70)) AS pass_count
      FROM quizzes q
      WHERE q.user_id = ?
-     -- Quizzes with a most recent attempt float to the top, the rest keep
-     -- their own recency underneath. Spelled with CASE rather than
-     -- "NULLS LAST" so the ordering never depends on a null-ordering
-     -- default that differs between database engines.
      ORDER BY CASE WHEN (SELECT MAX(a.submitted_at) FROM attempts a
                          WHERE a.quiz_id = q.id) IS NULL THEN 1 ELSE 0 END,
               (SELECT MAX(a.submitted_at) FROM attempts a
@@ -322,13 +521,15 @@ export async function listQuizResultsRollup(userId: string): Promise<QuizResultR
     subject: (r.subject as string) ?? null,
     ageRange: r.age_range as string,
     status: r.status as string,
+    passThreshold: Number(r.pass_threshold ?? 70),
     attempts: Number(r.attempts ?? 0),
-    gradedCount: Number(r.gradedCount ?? 0),
-    latestChild: (r.latestChild as string) ?? null,
-    latestPct: r.latestPct != null ? Math.round(Number(r.latestPct)) : null,
-    latestAt: (r.latestAt as string) ?? null,
-    avgPct: r.avgPct != null ? Math.round(Number(r.avgPct)) : null,
-    passCount: Number(r.passCount ?? 0),
+    gradedCount: Number(r.graded_count ?? 0),
+    pendingEssayCount: Number(r.pending_essay_count ?? 0),
+    latestChild: (r.latest_child as string) ?? null,
+    latestPct: r.latest_pct != null ? Math.round(Number(r.latest_pct)) : null,
+    latestAt: (r.latest_at as string) ?? null,
+    avgPct: r.avg_pct != null ? Math.round(Number(r.avg_pct)) : null,
+    passCount: Number(r.pass_count ?? 0),
   }));
 }
 
@@ -349,7 +550,8 @@ export async function createChild(data: {
      VALUES (?, ?, ?, ?, ?, ?)`,
     [id, data.userId, data.name, data.ageRange, subjects, now()],
   );
-  return getRow<Record<string, unknown>>("SELECT * FROM children WHERE id = ?", [id])! as unknown as ChildRow;
+  const row = await getRow<Record<string, unknown>>("SELECT * FROM children WHERE id = ?", [id]);
+  return mapChild(row!);
 }
 
 // =====================================================
@@ -362,13 +564,21 @@ export async function createQuiz(data: {
   description?: string | null;
   subject?: string | null;
   ageRange: AgeRange;
+  passThreshold?: number;
+  estimatedMinutes?: number | null;
+  showExplanation?: boolean;
+  shuffleQuestions?: boolean;
 }): Promise<QuizRow> {
   const id = cuid();
   const shareUuid = shareToken();
   const nowIso = now();
   await runSql(
-    `INSERT INTO quizzes (id, user_id, share_uuid, title, description, subject, age_range, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)`,
+    `INSERT INTO quizzes (
+       id, user_id, share_uuid, title, description, subject, age_range, status,
+       pass_threshold, estimated_minutes, show_explanation, shuffle_questions,
+       created_at, updated_at
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)`,
     [
       id,
       data.userId,
@@ -377,6 +587,10 @@ export async function createQuiz(data: {
       data.description ?? null,
       data.subject ?? null,
       data.ageRange,
+      data.passThreshold ?? 70,
+      data.estimatedMinutes ?? null,
+      data.showExplanation === false ? 0 : 1,
+      data.shuffleQuestions ? 1 : 0,
       nowIso,
       nowIso,
     ],
@@ -391,6 +605,10 @@ export async function updateQuiz(
     description?: string | null;
     subject?: string | null;
     ageRange?: AgeRange;
+    passThreshold?: number;
+    estimatedMinutes?: number | null;
+    showExplanation?: boolean;
+    shuffleQuestions?: boolean;
   },
 ) {
   const updates: string[] = [];
@@ -411,6 +629,22 @@ export async function updateQuiz(
   if (data.ageRange !== undefined) {
     updates.push("age_range = ?");
     params.push(data.ageRange);
+  }
+  if (data.passThreshold !== undefined) {
+    updates.push("pass_threshold = ?");
+    params.push(data.passThreshold);
+  }
+  if (data.estimatedMinutes !== undefined) {
+    updates.push("estimated_minutes = ?");
+    params.push(data.estimatedMinutes);
+  }
+  if (data.showExplanation !== undefined) {
+    updates.push("show_explanation = ?");
+    params.push(data.showExplanation ? 1 : 0);
+  }
+  if (data.shuffleQuestions !== undefined) {
+    updates.push("shuffle_questions = ?");
+    params.push(data.shuffleQuestions ? 1 : 0);
   }
 
   if (updates.length === 0) return;
@@ -455,18 +689,19 @@ export async function addQuestion(data: {
   keywords?: string[] | null;
   keywordWeights?: number[] | null;
   imageUrl?: string | null;
+  explanation?: string | null;
   points?: number;
 }): Promise<QuestionRow> {
   const id = cuid();
-  const maxRow = await getRow<{ c: number }>(
-    "SELECT COUNT(*) as c FROM questions WHERE quiz_id = ?",
+  const maxRow = await getRow<{ m: number }>(
+    "SELECT COALESCE(MAX(order_index), 0) AS m FROM questions WHERE quiz_id = ?",
     [data.quizId],
   );
-  const orderIndex = (maxRow?.c ?? 0) + 1;
+  const orderIndex = Number(maxRow?.m ?? 0) + 1;
 
   await runSql(
-    `INSERT INTO questions (id, quiz_id, order_index, type, prompt, options, correct_answer, keywords, keyword_weights, image_url, points)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO questions (id, quiz_id, order_index, type, prompt, options, correct_answer, keywords, keyword_weights, image_url, explanation, points)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       data.quizId,
@@ -478,6 +713,7 @@ export async function addQuestion(data: {
       data.keywords ? JSON.stringify(data.keywords) : null,
       data.keywordWeights ? JSON.stringify(data.keywordWeights) : null,
       data.imageUrl ?? null,
+      data.explanation ?? null,
       data.points ?? 10,
     ],
   );
@@ -485,10 +721,11 @@ export async function addQuestion(data: {
   // touch updated_at on quiz
   await runSql(`UPDATE quizzes SET updated_at = ? WHERE id = ?`, [now(), data.quizId]);
 
-  return getRow<Record<string, unknown>>(
+  const row = await getRow<Record<string, unknown>>(
     "SELECT * FROM questions WHERE id = ?",
     [id],
-  ) as unknown as QuestionRow;
+  );
+  return mapQuestion(row!);
 }
 
 export async function getQuestionById(id: string): Promise<QuestionRow | null> {
@@ -509,6 +746,7 @@ export async function updateQuestion(
     keywords?: string[] | null;
     keywordWeights?: number[] | null;
     imageUrl?: string | null;
+    explanation?: string | null;
     points?: number;
   },
 ) {
@@ -542,6 +780,10 @@ export async function updateQuestion(
     updates.push("image_url = ?");
     params.push(data.imageUrl || null);
   }
+  if (data.explanation !== undefined) {
+    updates.push("explanation = ?");
+    params.push(data.explanation || null);
+  }
   if (data.points !== undefined) {
     updates.push("points = ?");
     params.push(data.points);
@@ -555,6 +797,16 @@ export async function updateQuestion(
   );
 }
 
+export async function reorderQuestions(quizId: string, orderedIds: string[]) {
+  for (let i = 0; i < orderedIds.length; i++) {
+    await runSql(
+      `UPDATE questions SET order_index = ? WHERE id = ? AND quiz_id = ?`,
+      [i + 1, orderedIds[i], quizId],
+    );
+  }
+  await runSql(`UPDATE quizzes SET updated_at = ? WHERE id = ?`, [now(), quizId]);
+}
+
 export async function deleteQuestion(id: string) {
   const quizId = (await getRow<{ quiz_id: string }>(
     `SELECT quiz_id FROM questions WHERE id = ?`,
@@ -562,6 +814,20 @@ export async function deleteQuestion(id: string) {
   ))?.quiz_id;
   await runSql(`DELETE FROM questions WHERE id = ?`, [id]);
   if (quizId) {
+    // Re-sequence remaining order_index values (1..N) so deleting a middle
+    // question never leaves gaps or causes duplicate indices on future adds.
+    await runSql(
+      `WITH numbered AS (
+         SELECT id, ROW_NUMBER() OVER (ORDER BY order_index ASC, id ASC) AS rn
+         FROM questions
+         WHERE quiz_id = ?
+       )
+       UPDATE questions q
+       SET order_index = numbered.rn
+       FROM numbered
+       WHERE q.id = numbered.id`,
+      [quizId],
+    );
     await runSql(`UPDATE quizzes SET updated_at = ? WHERE id = ?`, [now(), quizId]);
   }
 }
@@ -591,13 +857,14 @@ export async function sumQuestionPoints(quizId: string): Promise<number> {
 export async function createAttempt(data: {
   quizId: string;
   childName: string;
+  childAvatar?: string | null;
 }): Promise<AttemptRow> {
   const id = cuid();
   const maxScore = await sumQuestionPoints(data.quizId);
   await runSql(
-    `INSERT INTO attempts (id, quiz_id, child_name, max_score, status, started_at)
-     VALUES (?, ?, ?, ?, 'in_progress', ?)`,
-    [id, data.quizId, data.childName, maxScore, now()],
+    `INSERT INTO attempts (id, quiz_id, child_name, child_avatar, max_score, status, started_at)
+     VALUES (?, ?, ?, ?, ?, 'in_progress', ?)`,
+    [id, data.quizId, data.childName, data.childAvatar ?? null, maxScore, now()],
   );
   return (await getAttemptById(id)) as AttemptRow;
 }
@@ -708,6 +975,8 @@ export type ChildAnswerRow = {
   response: string | null;
   autoScore: number | null;
   finalScore: number | null;
+  parentComment: string | null;
+  explanation?: string | null;
 };
 
 export async function getAttemptSummaryForChild(
@@ -716,7 +985,8 @@ export async function getAttemptSummaryForChild(
 ): Promise<ChildAnswerRow[]> {
   const rows = await allRows<Record<string, unknown>>(
     `SELECT q.id AS question_id, q.order_index, q.type, q.prompt, q.options, q.points,
-            a.response, a.auto_score, a.final_score
+            q.explanation,
+            a.response, a.auto_score, a.final_score, a.parent_comment
        FROM questions q
        LEFT JOIN answers a ON a.question_id = q.id AND a.attempt_id = ?
       WHERE q.quiz_id = ?
@@ -733,15 +1003,95 @@ export async function getAttemptSummaryForChild(
     response: (r.response as string | null) ?? null,
     autoScore: r.auto_score === null || r.auto_score === undefined ? null : Number(r.auto_score),
     finalScore: r.final_score === null || r.final_score === undefined ? null : Number(r.final_score),
+    parentComment: (r.parent_comment as string | null) ?? null,
+    explanation: (r.explanation as string | null) ?? null,
   }));
+}
+
+export async function listAnsweredQuestionIdsForAttempt(
+  attemptId: string,
+): Promise<string[]> {
+  const rows = await allRows<{ question_id: string; response: string }>(
+    `SELECT question_id, response FROM answers WHERE attempt_id = ?`,
+    [attemptId],
+  );
+  return rows
+    .filter((r) => {
+      const resp = (r.response ?? "").trim();
+      return resp.length > 0 && resp !== "[]";
+    })
+    .map((r) => r.question_id);
+}
+
+export async function getAnswerWithQuestionForAttempt(
+  attemptId: string,
+  answerId: string,
+): Promise<{ answer: AnswerResult; question: QuestionRow } | null> {
+  const r = await getRow<Record<string, unknown>>(
+    `SELECT a.id AS answer_id, a.attempt_id, a.question_id, a.response,
+            a.auto_score, a.final_score, a.parent_comment, a.created_at,
+            q.*
+     FROM answers a
+     JOIN questions q ON q.id = a.question_id
+     WHERE a.attempt_id = ? AND a.id = ?`,
+    [attemptId, answerId],
+  );
+  if (!r) return null;
+  const answer = {
+    id: r.answer_id as string,
+    attempt_id: r.attempt_id as string,
+    question_id: r.question_id as string,
+    response: r.response as string,
+    auto_score: r.auto_score as number | null,
+    final_score: r.final_score as number | null,
+    parent_comment: r.parent_comment as string | null,
+    created_at: r.created_at as string,
+  } as AnswerResult;
+  return { answer, question: mapQuestion(r) };
+}
+
+/**
+ * Full breakdown for the parent's AttemptDetail view: LEFT JOINs from
+ * questions so skipped/unanswered questions remain visible instead of
+ * disappearing from the review screen.
+ */
+export async function getQuestionsWithAnswersForAttempt(
+  attemptId: string,
+  quizId: string,
+): Promise<Array<{ answer: AnswerResult | null; question: QuestionRow }>> {
+  const rows = await allRows<Record<string, unknown>>(
+    `SELECT a.id AS answer_id, a.attempt_id, a.question_id, a.response,
+            a.auto_score, a.final_score, a.parent_comment, a.created_at,
+            q.*
+     FROM questions q
+     LEFT JOIN answers a ON a.question_id = q.id AND a.attempt_id = ?
+     WHERE q.quiz_id = ?
+     ORDER BY q.order_index ASC`,
+    [attemptId, quizId],
+  );
+  return rows.map((r) => {
+    const answer: AnswerResult | null = r.answer_id
+      ? ({
+          id: r.answer_id as string,
+          attempt_id: r.attempt_id as string,
+          question_id: r.question_id as string,
+          response: (r.response as string) ?? "",
+          auto_score: r.auto_score != null ? Number(r.auto_score) : null,
+          final_score: r.final_score != null ? Number(r.final_score) : null,
+          parent_comment: (r.parent_comment as string | null) ?? null,
+          created_at: (r.created_at as string) ?? "",
+        } as AnswerResult)
+      : null;
+    return { answer, question: mapQuestion(r) };
+  });
 }
 
 export async function getAnswersWithQuestionsForAttempt(
   attemptId: string,
 ): Promise<Array<{ answer: AnswerResult; question: QuestionRow }>> {
   const rows = await allRows<Record<string, unknown>>(
-    `SELECT a.id AS answer_id, a.response, a.auto_score, a.final_score,
-            a.parent_comment, a.created_at,
+    `SELECT a.id AS answer_id, a.attempt_id, a.question_id, a.response,
+            a.auto_score, a.final_score, a.parent_comment, a.created_at,
             q.*
      FROM answers a
      JOIN questions q ON q.id = a.question_id
@@ -795,7 +1145,15 @@ export async function setAnswerParentReview(
   answerId: string,
   finalScore: number,
   parentComment: string | null,
+  attemptId?: string,
 ) {
+  if (attemptId) {
+    await runSql(
+      `UPDATE answers SET final_score = ?, parent_comment = ? WHERE id = ? AND attempt_id = ?`,
+      [finalScore, parentComment, answerId, attemptId],
+    );
+    return;
+  }
   await runSql(
     `UPDATE answers SET final_score = ?, parent_comment = ? WHERE id = ?`,
     [finalScore, parentComment, answerId],
@@ -840,6 +1198,17 @@ export async function updateUserPassword(userId: string, passwordHash: string) {
     `UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?`,
     [passwordHash, now(), userId],
   );
+}
+
+export async function updateUserDisplayName(userId: string, displayName: string) {
+  await runSql(
+    `UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?`,
+    [displayName, now(), userId],
+  );
+}
+
+export async function deleteUser(userId: string) {
+  await runSql(`DELETE FROM users WHERE id = ?`, [userId]);
 }
 
 /**

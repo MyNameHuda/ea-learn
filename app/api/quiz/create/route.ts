@@ -2,22 +2,21 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/lib/auth";
-import { getUserById } from "@/lib/queries/data";
 import { createQuiz } from "@/lib/queries/data";
 
 const createSchema = z.object({
   title: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
-  // Free text on request: the parent types their own category and their own
-  // child's age. Was a three-value list, which rejected real answers like
-  // "TK B" or "kelas 4". Trimmed so " Matematika " does not become a subject
-  // that matches nothing later.
   subject: z.string().trim().max(50).optional(),
   ageRange: z
     .string()
     .trim()
     .min(1, "Usia target anak wajib diisi")
     .max(30, "Usia target anak maksimal 30 karakter"),
+  passThreshold: z.number().int().min(10).max(100).optional(),
+  estimatedMinutes: z.number().int().min(1).max(180).nullable().optional(),
+  showExplanation: z.boolean().optional(),
+  shuffleQuestions: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -25,10 +24,6 @@ export async function POST(req: Request) {
     const session = await auth();
     if (!session?.user?.id) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    const user = await getUserById(session.user.id);
-    if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     const body = await req.json();
@@ -41,11 +36,15 @@ export async function POST(req: Request) {
     }
 
     const quiz = await createQuiz({
-      userId: user.id,
+      userId: session.user.id,
       title: parsed.data.title,
       description: parsed.data.description ?? null,
       subject: parsed.data.subject ?? null,
       ageRange: parsed.data.ageRange,
+      passThreshold: parsed.data.passThreshold,
+      estimatedMinutes: parsed.data.estimatedMinutes ?? null,
+      showExplanation: parsed.data.showExplanation,
+      shuffleQuestions: parsed.data.shuffleQuestions,
     });
 
     return NextResponse.json({

@@ -59,6 +59,10 @@ export type QuizRow = {
   subject: string | null;
   ageRange: AgeRange;
   status: QuizStatus;
+  passThreshold: number;
+  estimatedMinutes: number | null;
+  showExplanation: boolean;
+  shuffleQuestions: boolean;
   publishedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -76,6 +80,8 @@ export type QuestionRow = {
   keywordWeights: number[] | null;
   /** Optional figure or diagram shown with the question, e.g. "/uploads/questions/x.png". */
   imageUrl: string | null;
+  /** Optional explanation shown to the child on the results screen when enabled. */
+  explanation: string | null;
   points: number;
 };
 
@@ -83,6 +89,7 @@ export type AttemptRow = {
   id: string;
   quizId: string;
   childName: string;
+  childAvatar: string | null;
   totalScore: number | null;
   maxScore: number;
   status: AttemptStatus;
@@ -138,6 +145,15 @@ export function mapQuiz(r: Record<string, unknown>): QuizRow {
     subject: (r.subject as string) ?? null,
     ageRange: r.age_range as AgeRange,
     status: r.status as QuizStatus,
+    passThreshold:
+      r.pass_threshold != null ? Number(r.pass_threshold) : 70,
+    estimatedMinutes:
+      r.estimated_minutes != null ? Number(r.estimated_minutes) : null,
+    showExplanation:
+      r.show_explanation === undefined || r.show_explanation === null
+        ? true
+        : Boolean(r.show_explanation),
+    shuffleQuestions: Boolean(r.shuffle_questions ?? 0),
     publishedAt: (r.published_at as string) ?? null,
     createdAt: r.created_at as string,
     updatedAt: r.updated_at as string,
@@ -160,6 +176,7 @@ export function mapQuestion(
       ? JSON.parse(r.keyword_weights as string)
       : null,
     imageUrl: (r.image_url as string) ?? null,
+    explanation: (r.explanation as string) ?? null,
     points: r.points as number,
   };
 }
@@ -169,6 +186,7 @@ export function mapAttempt(r: Record<string, unknown>): AttemptRow {
     id: r.id as string,
     quizId: r.quiz_id as string,
     childName: r.child_name as string,
+    childAvatar: (r.child_avatar as string) ?? null,
     totalScore: r.total_score != null ? Number(r.total_score) : null,
     maxScore: Number(r.max_score),
     status: r.status as AttemptStatus,

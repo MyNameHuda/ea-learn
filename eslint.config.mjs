@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local scratch / screenshot artifacts (gitignored):
+    ".shot-tmp/**",
+    "ui-v4-screenshots/**",
   ]),
 ]);
 
