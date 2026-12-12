@@ -991,11 +991,35 @@ function ActiveQuestionForm({
   onDelete: () => void;
 }) {
   const [local, setLocal] = useState(question);
+  const [pointsText, setPointsText] = useState(String(question.points));
   const [prevQuestion, setPrevQuestion] = useState(question);
 
   if (prevQuestion !== question) {
     setPrevQuestion(question);
     setLocal(question);
+    setPointsText(String(question.points));
+  }
+
+  function commitPoints() {
+    const trimmed = pointsText.trim();
+    if (!trimmed) {
+      // Restore last saved value if user leaves the field completely empty.
+      setPointsText(String(question.points));
+      if (local.points !== question.points) {
+        setLocal({ ...local, points: question.points });
+      }
+      return;
+    }
+    const parsed = parseInt(trimmed, 10);
+    const clamped = Number.isNaN(parsed)
+      ? question.points
+      : Math.max(1, Math.min(100, parsed));
+    setPointsText(String(clamped));
+    const updated = { ...local, points: clamped };
+    setLocal(updated);
+    if (clamped !== question.points) {
+      onChange(updated);
+    }
   }
 
   return (
@@ -1065,16 +1089,31 @@ function ActiveQuestionForm({
           >
             <span>Poin:</span>
             <input
-              type="number"
-              min={1}
-              max={100}
-              value={local.points}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              maxLength={3}
+              value={pointsText}
+              placeholder={String(question.points)}
+              onFocus={(e) => e.currentTarget.select()}
               onChange={(e) => {
-                const v = Math.max(1, Math.min(100, parseInt(e.target.value, 10) || 1));
-                setLocal({ ...local, points: v });
+                const digitsOnly = e.target.value.replace(/[^\d]/g, "");
+                setPointsText(digitsOnly);
+                if (digitsOnly !== "") {
+                  const parsed = parseInt(digitsOnly, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 100) {
+                    setLocal((prev) => ({ ...prev, points: parsed }));
+                  }
+                }
               }}
-              onBlur={() => onChange(local)}
-              aria-label="Bobot poin soal"
+              onBlur={commitPoints}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                }
+              }}
+              aria-label="Bobot poin soal (1 sampai 100)"
               style={{
                 width: 48,
                 border: "none",

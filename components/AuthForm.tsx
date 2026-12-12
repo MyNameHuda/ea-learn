@@ -154,27 +154,33 @@ export function AuthForm({
         return;
       }
 
-      const res = await signIn("credentials", {
-        email: email.trim(),
-        password,
-        // Must be the string "true", lib/auth.ts opts in on that exact value
-        // and treats anything else as "not remembered", so a stray boolean
-        // here would silently shorten the session instead of lengthening it.
-        rememberMe: rememberMe ? "true" : "false",
-        redirect: false,
-      });
-      if (res?.error) {
-        // One message for two causes on purpose. The server rejects a wrong
-        // password and a rate-limited attempt identically, and it cannot say
-        // which without telling an attacker whether the address has an account
-        // here. So this wording covers both without confirming either.
-        setErrors({
-          form: "Email atau password salah, atau terlalu banyak percobaan dari perangkat ini. Coba lagi dalam 15 menit.",
+      try {
+        const res = await signIn("credentials", {
+          email: email.trim(),
+          password,
+          // Must be the string "true", lib/auth.ts opts in on that exact value
+          // and treats anything else as "not remembered", so a stray boolean
+          // here would silently shorten the session instead of lengthening it.
+          rememberMe: rememberMe ? "true" : "false",
+          redirect: false,
         });
-        return;
+        if (!res || res.error || !res.ok) {
+          // One message for two causes on purpose. The server rejects a wrong
+          // password and a rate-limited attempt identically, and it cannot say
+          // which without telling an attacker whether the address has an account
+          // here. So this wording covers both without confirming either.
+          setErrors({
+            form: "Email atau password salah, atau terlalu banyak percobaan dari perangkat ini. Coba lagi dalam 15 menit.",
+          });
+          return;
+        }
+        router.replace("/dashboard");
+        router.refresh();
+      } catch {
+        setErrors({
+          form: "Gagal menghubungi server login. Pastikan server berjalan dan coba lagi.",
+        });
       }
-      router.push("/dashboard");
-      router.refresh();
     });
   }
 
